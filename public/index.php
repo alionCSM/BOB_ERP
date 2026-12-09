@@ -269,7 +269,6 @@ if ($uri === '/noleggi' || str_starts_with($uri, '/noleggi/')) {
            // il libro dei viaggi: i due camion, i vettori esterni
            ->get('/noleggi/trasporti',          [NoleggiController::class, 'trasporti'])
            ->post('/noleggi/trasporti/salva',    [NoleggiController::class, 'salvaTrasporto'])
-           ->post('/noleggi/trasporti/segna',    [NoleggiController::class, 'segnaTrasporto'])
            ->post('/noleggi/trasporti/annulla',  [NoleggiController::class, 'annullaTrasporto'])
            ->post('/noleggi/trasporti/camion',   [NoleggiController::class, 'salvaCamion']);
 

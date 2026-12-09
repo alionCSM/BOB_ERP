@@ -1108,26 +1108,6 @@ final class NoleggiController
         Response::redirect('/noleggi/trasporti?dal=' . urlencode((string)$_POST['data']));
     }
 
-    // ── POST /noleggi/trasporti/segna ───────────────────────────────────────
-
-    /** Il viaggio parte o arriva. Lo puo' fare anche il magazzino. */
-    public function segnaTrasporto(Request $request): void
-    {
-        $this->assertGiornata($request);
-
-        $ok = (new \App\Service\Poti\Trasporti($this->conn))->segna(
-            $this->companyId(),
-            (int)($_POST['id'] ?? 0),
-            (string)($_POST['cosa'] ?? ''),
-            (int)$this->utente($request)->id
-        );
-
-        if ($request->isAjax()) {
-            Response::json(['ok' => $ok]);
-        }
-        Response::redirect('/noleggi/trasporti');
-    }
-
     // ── POST /noleggi/trasporti/annulla ─────────────────────────────────────
 
     public function annullaTrasporto(Request $request): void

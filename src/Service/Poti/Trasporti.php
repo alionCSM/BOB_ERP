@@ -9,25 +9,18 @@ use PDO;
 /**
  * Il libro dei trasporti.
  *
- * LE QUATTRO DATE STANNO QUI. Partenza, consegna, ritiro e rientro non
- * sono quattro colonne sulla riga di noleggio: sono due viaggi, ognuno con
- * una partenza e un arrivo.
+ * E' un'agenda, non un registro di magazzino: dice quale camion parte
+ * quando, con cosa a bordo e per dove. Lo compila l'ufficio.
  *
- *   andata   parte dal magazzino  -> arriva dal cliente   (partenza, consegna)
- *   ritorno  parte dal cliente    -> arriva in magazzino  (ritiro,  rientro)
- *
- * Tenerle come colonne vorrebbe dire scriverle due volte, qui e sul
- * viaggio, e vederle divergere il primo giorno che un camion parte in
- * ritardo.
+ * CHI E' USCITO E CHI E' RIENTRATO LO DICE IL MAGAZZINO, non questo
+ * servizio. Il magazziniere carica e scarica il camion e in quel momento
+ * registra l'uscita o il rientro: e' l'unico che vede la macchina con i
+ * propri occhi, ed e' l'unico posto dove un movimento si scrive. Farlo
+ * anche da qui vorrebbe dire due scritture per lo stesso fatto, e due
+ * elenchi che prima o poi raccontano cose diverse.
  *
  * UN VIAGGIO PORTA PIU' COSE, e nello stesso giro ne consegna una e ne
  * ritira un'altra: e' il caso normale, non l'eccezione.
- *
- * IL MAGAZZINO SI AGGIORNA DA SOLO. Quando un viaggio parte con delle
- * consegne, quei mezzi sono usciti; quando torna con dei ritiri, quei
- * mezzi sono rientrati. I movimenti li scrive questo servizio, non il
- * magazziniere una seconda volta: una doppia scrittura la si salta, e i
- * due elenchi iniziano a raccontare cose diverse.
  */
 final class Trasporti
 {
@@ -147,40 +140,6 @@ final class Trasporti
         return $out;
     }
 
-    /**
-     * Le quattro date di una macchina noleggiata.
-     *
-     * Vuote finche' il viaggio non e' stato segnato: una data prevista
-     * messa al posto di una vera farebbe credere che il mezzo sia partito.
-     *
-     * @return array{partenza:?string, consegna:?string, ritiro:?string, rientro:?string}
-     */
-    public function dateRiga(int $companyId, int $noleggioRigaId): array
-    {
-        $st = $this->conn->prepare("
-            SELECT tr.verso, t.partito_at, t.arrivato_at
-            FROM   pn_trasporti_righe tr
-            JOIN   pn_trasporti t ON t.id = tr.trasporto_id
-            WHERE  tr.noleggio_riga_id = :r
-              AND  t.group_company_id = :cid
-              AND  t.eliminato_at IS NULL
-              AND  t.stato <> 'annullato'
-            ORDER BY t.data ASC, t.id ASC
-        ");
-        $st->execute([':r' => $noleggioRigaId, ':cid' => $companyId]);
-
-        $date = ['partenza' => null, 'consegna' => null, 'ritiro' => null, 'rientro' => null];
-        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $v) {
-            if ($v['verso'] === self::CONSEGNA) {
-                $date['partenza'] ??= $v['partito_at'];
-                $date['consegna'] ??= $v['arrivato_at'];
-            } else {
-                $date['ritiro']  ??= $v['partito_at'];
-                $date['rientro'] ??= $v['arrivato_at'];
-            }
-        }
-        return $date;
-    }
 
     /**
      * Le righe di noleggio che un viaggio non ce l'hanno ancora.
@@ -381,135 +340,6 @@ final class Trasporti
             ];
         }
         return $out;
-    }
-
-    /**
-     * Il viaggio parte, o arriva.
-     *
-     * Qui si scrivono anche i movimenti di magazzino: alla partenza escono
-     * le consegne, all'arrivo rientrano i ritiri. Il magazziniere non deve
-     * segnarlo una seconda volta — una doppia scrittura la si salta, e i
-     * due elenchi cominciano a dire cose diverse.
-     *
-     * E si riempiono consegnato_at e rientrato_at sulla riga di noleggio,
-     * che e' quello che guarda la pagina della giornata. Solo se sono
-     * vuoti: se qualcuno ha gia' segnato a mano, ha visto il mezzo, e
-     * quello che ha visto vale piu' di quello che deduciamo.
-     *
-     * @param string $cosa 'partito' | 'arrivato'
-     */
-    public function segna(int $companyId, int $id, string $cosa, int $userId): bool
-    {
-        if (!in_array($cosa, ['partito', 'arrivato'], true)) {
-            return false;
-        }
-        $t = $this->trova($companyId, $id);
-        if (!$t || $t['stato'] === self::ANNULLATO) {
-            return false;
-        }
-
-        $campo  = $cosa . '_at';
-        $chi    = $cosa . '_da';
-        $adesso = date('Y-m-d H:i:s');
-
-        // Partito accende il viaggio, arrivato lo chiude. Lo stato si
-        // ricava dal fatto, non si sceglie a parte: due posti dove dire la
-        // stessa cosa vuol dire due posti dove dirla diversa.
-        $stato = $cosa === 'partito' ? self::IN_CORSO : self::FATTO;
-
-        $this->conn->beginTransaction();
-        try {
-            $st = $this->conn->prepare("
-                UPDATE pn_trasporti
-                SET    {$campo} = :q, {$chi} = :u, stato = :s
-                WHERE  id = :id AND group_company_id = :cid AND {$campo} IS NULL
-            ");
-            $st->execute([':q' => $adesso, ':u' => $userId, ':s' => $stato,
-                          ':id' => $id, ':cid' => $companyId]);
-
-            // Gia' segnato: non si riscrive e non si rifanno i movimenti.
-            if ($st->rowCount() === 0) {
-                $this->conn->rollBack();
-                return false;
-            }
-
-            $verso = $cosa === 'partito' ? self::CONSEGNA : self::RITIRO;
-            $mov   = new Magazzino($this->conn);
-
-            foreach ($t['righe'] as $r) {
-                if ($r['verso'] !== $verso) {
-                    continue;
-                }
-                [$oTipo, $oId] = $this->oggettoDi($r);
-                if ($oTipo !== null && $oId !== null) {
-                    $mov->registra($companyId, [
-                        'oggetto_tipo'     => $oTipo,
-                        'oggetto_id'       => $oId,
-                        'verso'            => $cosa === 'partito' ? Magazzino::USCITA : Magazzino::RIENTRO,
-                        'motivo'           => $r['noleggio_riga_id'] ? 'noleggio' : 'altro',
-                        'quando'           => $adesso,
-                        'noleggio_riga_id' => $r['noleggio_riga_id'] ?: null,
-                        'trasporto_id'     => $id,
-                        'user_id'          => $userId,
-                    ]);
-                }
-            }
-
-            // consegnato_at / rientrato_at sulla riga di noleggio: la
-            // consegna al cliente e' l'ARRIVO dell'andata, il rientro e'
-            // l'ARRIVO del ritorno. Tutti e due all'arrivo, quindi.
-            if ($cosa === 'arrivato') {
-                $this->allineaNoleggio($companyId, $t['righe'], $userId, $adesso);
-            }
-
-            $this->conn->commit();
-        } catch (\Throwable $e) {
-            $this->conn->rollBack();
-            throw $e;
-        }
-
-        return true;
-    }
-
-    /**
-     * Che oggetto c'e' su una riga di trasporto.
-     *
-     * @return array{0:?string, 1:?int}
-     */
-    private function oggettoDi(array $r): array
-    {
-        if (!empty($r['oggetto_tipo']) && !empty($r['oggetto_id'])) {
-            return [(string)$r['oggetto_tipo'], (int)$r['oggetto_id']];
-        }
-        if (empty($r['noleggio_riga_id'])) {
-            return [null, null];
-        }
-        // Una riga di sotto-noleggio non ha una macchina nostra: il mezzo
-        // non entra ne' esce dal nostro magazzino, quindi niente movimento.
-        $st = $this->conn->prepare('SELECT macchina_id FROM pn_noleggi_righe WHERE id = :r');
-        $st->execute([':r' => (int)$r['noleggio_riga_id']]);
-        $m = $st->fetchColumn();
-
-        return $m ? [Magazzino::MACCHINA, (int)$m] : [null, null];
-    }
-
-    /** Riempie consegnato_at / rientrato_at, senza toccare quelli gia' scritti. */
-    private function allineaNoleggio(int $companyId, array $righe, int $userId, string $quando): void
-    {
-        foreach ($righe as $r) {
-            if (empty($r['noleggio_riga_id'])) {
-                continue;
-            }
-            $campo = $r['verso'] === self::CONSEGNA ? 'consegnato' : 'rientrato';
-            $st = $this->conn->prepare("
-                UPDATE pn_noleggi_righe r
-                JOIN   pn_noleggi n ON n.id = r.noleggio_id
-                SET    r.{$campo}_at = :q, r.{$campo}_da = :u
-                WHERE  r.id = :r AND n.group_company_id = :cid AND r.{$campo}_at IS NULL
-            ");
-            $st->execute([':q' => $quando, ':u' => $userId,
-                          ':r' => (int)$r['noleggio_riga_id'], ':cid' => $companyId]);
-        }
     }
 
     /**

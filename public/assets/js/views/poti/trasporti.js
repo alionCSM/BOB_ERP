@@ -2,7 +2,7 @@
  * Poti — trasporti.
  *
  * Tre cose: spuntare dall'elenco di cosa manca e farne un viaggio,
- * aprire la modale, e segnare partito/arrivato senza ricaricare.
+ * aprire la modale, e annullare un viaggio senza ricaricare.
  *
  * La modale sta nel documento e non la costruisce il JavaScript: le
  * opzioni dei camion le scrive il server, che e' l'unico a sapere quali
@@ -145,10 +145,10 @@
             });
     });
 
-    // ── Partito / arrivato / annullato ───────────────────────────────────
+    // ── Annullare un viaggio ─────────────────────────────────────────────
     document.addEventListener('submit', function (e) {
         const f = e.target;
-        if (!f.classList || !f.classList.contains('tr-form-segna')) return;
+        if (!f.classList || !f.classList.contains('tr-form-post')) return;
 
         e.preventDefault();
         f.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
