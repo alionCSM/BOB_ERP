@@ -3,166 +3,173 @@
 {#
   Il libro dei trasporti.
 
-  Due elenchi sulla stessa pagina, e non e' un caso: i viaggi programmati
-  e quelli che mancano. Un libro che mostra solo i viaggi gia' messi in
-  agenda sembra sempre in ordine. Quello che dice se l'ufficio e' in pari
-  e' l'altro elenco — le macchine che devono partire o tornare e non hanno
-  un camion.
+  Due riquadri: i viaggi del periodo e quello che manca ancora. Un libro
+  che mostra solo i viaggi gia' in agenda sembra sempre in ordine; quello
+  che dice se l'ufficio e' in pari e' l'altro elenco.
+
+  Stessa veste delle altre pagine del modulo (ac-): intestazione, filtri,
+  riquadri con tabella, pillole di stato. Il foglio trasporti.css aggiunge
+  solo quello che qui c'e' di nuovo e altrove no.
 
   Attese dal controller:
     dal, al, settimanaPrima, settimanaDopo, oggi, perGiorno, quanti,
-    daProgrammare, camion, autisti, collegamenti.
+    daProgrammare, camion, collegamenti.
 #}
 
 {% block head %}
-<link rel="stylesheet" href="/assets/css/views/poti/trasporti.css?v=1">
+<link rel="stylesheet" href="/assets/css/views/poti/autocarrate.css?v=15">
+<link rel="stylesheet" href="/assets/css/views/poti/trasporti.css?v=2">
 {% endblock %}
 
 {% block content %}
-<div class="tr-page">
+<div class="ac-page tr-page">
 
-    <div class="tr-testata">
-        <div class="tr-testata-alto">
-            <h1>Trasporti</h1>
-            {% if collegamenti %}
-                <nav class="tr-link">
-                    {% for c in collegamenti %}<a href="{{ c.href }}">{{ c.label }}</a>{% endfor %}
-                </nav>
-            {% endif %}
+    <div class="ac-hero">
+        <div>
+            <h1 class="ac-title">Trasporti</h1>
+            <p class="ac-sub">Consegne e ritiri: cosa carica ogni camion e dove va.</p>
         </div>
-
-        <div class="tr-testata-basso">
-            <div class="tr-settimana">
-                <a href="/noleggi/trasporti?dal={{ settimanaPrima }}" class="tr-freccia"
-                   aria-label="Settimana precedente">&lsaquo;</a>
-                <span class="tr-periodo">{{ dal|date('d/m') }} &ndash; {{ al|date('d/m/Y') }}</span>
-                <a href="/noleggi/trasporti?dal={{ settimanaDopo }}" class="tr-freccia"
-                   aria-label="Settimana successiva">&rsaquo;</a>
-                {% if dal != oggi %}
-                    <a href="/noleggi/trasporti" class="tr-torna">Questa settimana</a>
-                {% endif %}
-            </div>
-
-            <button type="button" class="tr-nuovo" id="tr-nuovo">Nuovo viaggio</button>
+        <div class="ac-hero-links">
+            <button type="button" class="ac-btn ac-btn-primary" id="tr-nuovo">Nuovo viaggio</button>
+            {% for c in collegamenti %}<a href="{{ c.href }}" class="ac-btn">{{ c.label }}</a>{% endfor %}
         </div>
     </div>
+
+    <form method="GET" class="ac-filtri">
+        <label class="ac-f">
+            <span>Dal</span>
+            <input type="date" name="dal" value="{{ dal }}">
+        </label>
+        <label class="ac-f">
+            <span>Al</span>
+            <input type="date" name="al" value="{{ al }}">
+        </label>
+        <button class="ac-btn ac-btn-primary">Filtra</button>
+        <a href="/noleggi/trasporti?dal={{ settimanaPrima }}" class="ac-btn">&lsaquo; Precedente</a>
+        <a href="/noleggi/trasporti?dal={{ settimanaDopo }}" class="ac-btn">Successiva &rsaquo;</a>
+        {% if dal != oggi %}<a href="/noleggi/trasporti" class="ac-link">questa settimana</a>{% endif %}
+    </form>
 
     <div id="tr-corpo">
         {% include 'poti/_trasporti_corpo.html.twig' %}
     </div>
 
     {# ── I camion ─────────────────────────────────────────────────────────
-       In fondo e chiuso: si aprono due volte l'anno, quando cambia un
-       mezzo. In cima occuperebbero lo spazio di quello che si guarda ogni
-       giorno. #}
-    <details class="tr-camion">
-        <summary>I camion ({{ camion|length }})</summary>
-        <div class="tr-camion-corpo">
+       In fondo: si aprono due volte l'anno, quando cambia un mezzo. In
+       cima occuperebbero lo spazio di quello che si guarda ogni giorno. #}
+    <div class="ac-box">
+        <div class="ac-box-head">
+            <strong>Camion</strong>
+            <span class="tr-conta">{{ camion|length }} registrati</span>
+        </div>
+        <div class="tr-camion">
             {% for c in camion %}
                 <form method="POST" action="/noleggi/trasporti/camion" class="tr-camion-riga">
                     <input type="hidden" name="_csrf" value="{{ csrfToken }}">
                     <input type="hidden" name="id" value="{{ c.id }}">
                     <input type="text" name="targa" value="{{ c.targa }}" aria-label="Targa" required>
-                    <input type="text" name="nome" value="{{ c.nome }}" placeholder="Come lo chiamate" aria-label="Nome">
+                    <input type="text" name="nome" value="{{ c.nome }}" placeholder="Descrizione" aria-label="Descrizione">
                     <input type="number" name="portata_kg" value="{{ c.portata_kg }}"
                            placeholder="Portata kg" aria-label="Portata in chilogrammi" min="0" step="100">
-                    <label class="tr-camion-attivo">
+                    <label class="ac-check-box">
                         <input type="checkbox" name="attivo" value="1"{{ c.attivo ? ' checked' : '' }}>
                         <span>In servizio</span>
                     </label>
-                    <button>Salva</button>
+                    <button class="ac-btn">Salva</button>
                 </form>
             {% endfor %}
 
-            <form method="POST" action="/noleggi/trasporti/camion" class="tr-camion-riga is-nuovo">
+            <form method="POST" action="/noleggi/trasporti/camion" class="tr-camion-riga">
                 <input type="hidden" name="_csrf" value="{{ csrfToken }}">
                 <input type="text" name="targa" placeholder="Targa" aria-label="Targa del nuovo camion" required>
-                <input type="text" name="nome" placeholder="Come lo chiamate" aria-label="Nome">
+                <input type="text" name="nome" placeholder="Descrizione" aria-label="Descrizione">
                 <input type="number" name="portata_kg" placeholder="Portata kg"
                        aria-label="Portata in chilogrammi" min="0" step="100">
-                <label class="tr-camion-attivo">
+                <label class="ac-check-box">
                     <input type="checkbox" name="attivo" value="1" checked><span>In servizio</span>
                 </label>
-                <button>Aggiungi</button>
+                <button class="ac-btn ac-btn-primary">Aggiungi</button>
             </form>
         </div>
-    </details>
+    </div>
 
-    {# ── Il modulo del viaggio ────────────────────────────────────────────
-       Resta nel documento e nascosto invece di essere costruito dal
-       JavaScript: cosi' le opzioni di camion e autisti le scrive il
-       server, che e' l'unico a sapere quali sono di questa societa'. #}
-    <template id="tr-modulo">
-        <form method="POST" action="/noleggi/trasporti/salva" class="tr-form">
-            <input type="hidden" name="_csrf" value="{{ csrfToken }}">
-            <input type="hidden" name="id" value="">
-
-            <div class="tr-form-riga">
-                <label><span>Giorno</span>
-                    <input type="date" name="data" value="{{ oggi }}" required></label>
-                <label><span>Ora</span>
-                    <input type="time" name="ora"></label>
+    {# ── Modale del viaggio ───────────────────────────────────────────────
+       Nel documento e nascosta, come le altre modali del modulo: dentro un
+       <template> appeso al body non le arrivavano gli stili della pagina. #}
+    <div class="ac-modal" id="tr-modal" hidden>
+        <div class="ac-modal-box">
+            <div class="ac-modal-head">
+                <span>Nuovo viaggio</span>
+                <button type="button" class="ac-modal-close" data-tr-chiudi aria-label="Chiudi">&times;</button>
             </div>
 
-            <div class="tr-form-riga">
-                <label><span>Chi trasporta</span>
-                    <select name="tipo" class="tr-tipo">
+            <form method="POST" action="/noleggi/trasporti/salva" class="ac-form" id="tr-form">
+                <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+                <input type="hidden" name="id" value="">
+
+                <label class="ac-f">
+                    <span>Data</span>
+                    <input type="date" name="data" value="{{ oggi }}" required>
+                </label>
+
+                <label class="ac-f">
+                    <span>Ora</span>
+                    <input type="time" name="ora">
+                </label>
+
+                <label class="ac-f ac-f-2">
+                    <span>Vettore</span>
+                    <select name="tipo" id="tr-tipo">
                         <option value="nostro">Mezzo proprio</option>
                         <option value="esterno">Vettore esterno</option>
                     </select>
                 </label>
-            </div>
 
-            <div class="tr-form-riga tr-se-nostro">
-                <label><span>Camion</span>
+                <label class="ac-f ac-f-2 tr-se-nostro">
+                    <span>Camion</span>
                     <select name="camion_id">
                         <option value="">&mdash;</option>
                         {% for c in camion|filter(c => c.attivo) %}
-                            <option value="{{ c.id }}">{{ c.targa }}{% if c.nome %} ({{ c.nome }}){% endif %}</option>
+                            <option value="{{ c.id }}">{{ c.targa }}{% if c.nome %} &middot; {{ c.nome }}{% endif %}</option>
                         {% endfor %}
                     </select>
                 </label>
-                <label><span>Autista</span>
-                    <select name="autista_user_id">
-                        <option value="">&mdash;</option>
-                        {% for a in autisti %}<option value="{{ a.id }}">{{ a.nome }}</option>{% endfor %}
-                    </select>
+
+                <label class="ac-f tr-se-esterno" hidden>
+                    <span>Trasportatore</span>
+                    <input type="text" name="vettore" maxlength="160">
                 </label>
-            </div>
+                <label class="ac-f tr-se-esterno" hidden>
+                    <span>N. incarico</span>
+                    <input type="text" name="contratto_vettore" maxlength="100">
+                </label>
+                <label class="ac-f tr-se-esterno" hidden>
+                    <span>Costo &euro;</span>
+                    <input type="number" name="costo" step="0.01" min="0" placeholder="0,00">
+                </label>
 
-            <div class="tr-form-riga tr-se-esterno" hidden>
-                <label><span>Vettore</span>
-                    <input type="text" name="vettore" placeholder="Nome del trasportatore"></label>
-                <label><span>Riferimento</span>
-                    <input type="text" name="contratto_vettore" placeholder="N. incarico"></label>
-                <label><span>Costo &euro;</span>
-                    <input type="number" name="costo" step="0.01" min="0" placeholder="0,00"></label>
-            </div>
+                <div class="ac-f ac-f-4">
+                    <span>Carico</span>
+                    <div class="tr-carico" id="tr-carico"></div>
+                </div>
 
-            <div class="tr-form-carico">
-                <span class="tr-form-et">Cosa porta</span>
-                <p class="tr-form-aiuto">
-                    Selezionare dall'elenco delle consegne e dei ritiri da
-                    programmare. Uno stesso viaggio puo' portare una consegna
-                    e riportare indietro un altro mezzo.
-                </p>
-                <div class="tr-form-voci" id="tr-form-voci"></div>
-            </div>
+                <label class="ac-f ac-f-4">
+                    <span>Note</span>
+                    <textarea name="note" rows="2"></textarea>
+                </label>
 
-            <label class="tr-form-note"><span>Note</span>
-                <textarea name="note" rows="2"></textarea></label>
-
-            <div class="tr-form-azioni">
-                <span class="tr-form-errore" id="tr-form-errore"></span>
-                <button type="button" class="tr-annulla">Annulla</button>
-                <button class="tr-salva">Salva viaggio</button>
-            </div>
-        </form>
-    </template>
+                <div class="ac-actions">
+                    <span class="ac-avviso is-ko" id="tr-errore"></span>
+                    <button type="button" class="ac-btn" data-tr-chiudi>Annulla</button>
+                    <button class="ac-btn ac-btn-primary" id="tr-salva">Salva</button>
+                </div>
+            </form>
+        </div>
+    </div>
 
 </div>
 {% endblock %}
 
 {% block scripts %}
-<script src="/assets/js/views/poti/trasporti.js?v=1"></script>
+<script src="/assets/js/views/poti/trasporti.js?v=2"></script>
 {% endblock %}

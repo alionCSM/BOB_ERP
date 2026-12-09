@@ -57,12 +57,9 @@ final class Trasporti
     {
         $st = $this->conn->prepare("
             SELECT t.*,
-                   c.targa AS camion_targa, c.nome AS camion_nome,
-                   COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.first_name,''),' ',COALESCE(u.last_name,''))), ''),
-                            u.username) AS autista
+                   c.targa AS camion_targa, c.nome AS camion_nome
             FROM   pn_trasporti t
             LEFT JOIN pn_camion c ON c.id = t.camion_id
-            LEFT JOIN bb_users  u ON u.id = t.autista_user_id
             WHERE  t.group_company_id = :cid
               AND  t.eliminato_at IS NULL
               AND  t.data BETWEEN :dal AND :al
@@ -280,8 +277,6 @@ final class Trasporti
             ':tipo'  => $tipo,
             ':cam'   => $tipo === self::NOSTRO && !empty($dati['camion_id'])
                             ? (int)$dati['camion_id'] : null,
-            ':aut'   => $tipo === self::NOSTRO && !empty($dati['autista_user_id'])
-                            ? (int)$dati['autista_user_id'] : null,
             ':vet'   => $tipo === self::ESTERNO ? (trim((string)($dati['vettore'] ?? '')) ?: null) : null,
             ':conv'  => $tipo === self::ESTERNO
                             ? (trim((string)($dati['contratto_vettore'] ?? '')) ?: null) : null,
@@ -301,7 +296,7 @@ final class Trasporti
                 $st = $this->conn->prepare("
                     UPDATE pn_trasporti
                     SET    data = :data, ora = :ora, tipo = :tipo,
-                           camion_id = :cam, autista_user_id = :aut,
+                           camion_id = :cam,
                            vettore = :vet, contratto_vettore = :conv, costo = :costo,
                            stato = :stato, note = :note
                     WHERE  id = :id AND group_company_id = :cid
@@ -313,9 +308,9 @@ final class Trasporti
             } else {
                 $st = $this->conn->prepare("
                     INSERT INTO pn_trasporti
-                        (group_company_id, data, ora, tipo, camion_id, autista_user_id,
+                        (group_company_id, data, ora, tipo, camion_id,
                          vettore, contratto_vettore, costo, stato, note, created_by)
-                    VALUES (:cid, :data, :ora, :tipo, :cam, :aut,
+                    VALUES (:cid, :data, :ora, :tipo, :cam,
                             :vet, :conv, :costo, :stato, :note, :uid)
                 ");
                 $st->execute($campi + [':uid' => $userId]);
@@ -548,34 +543,6 @@ final class Trasporti
         return $st->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    /**
-     * Chi puo' guidare: gli utenti della societa'.
-     *
-     * Non c'e' un elenco di autisti separato e non lo si fa: sarebbero due
-     * anagrafiche da tenere allineate per quattro nomi. Chi guida e' un
-     * utente di BOB, e se cambia squadra lo si cambia in un posto solo.
-     *
-     * @return array<int, array{id:int, nome:string}>
-     */
-    public function autisti(int $companyId): array
-    {
-        $st = $this->conn->prepare("
-            SELECT u.id,
-                   COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.first_name,''),' ',COALESCE(u.last_name,''))), ''),
-                            u.username) AS nome
-            FROM   bb_users u
-            JOIN   bb_user_companies uc ON uc.user_id = u.id
-            WHERE  uc.group_company_id = :cid
-              AND  u.active = 'Y' AND u.removed = 'N'
-            ORDER BY nome ASC
-        ");
-        $st->execute([':cid' => $companyId]);
-
-        return array_map(
-            static fn(array $r): array => ['id' => (int)$r['id'], 'nome' => (string)$r['nome']],
-            $st->fetchAll(PDO::FETCH_ASSOC)
-        );
-    }
 
     public function salvaCamion(int $companyId, array $dati): int
     {

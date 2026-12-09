@@ -915,6 +915,9 @@ final class NoleggiController
                 'oggetto_id'   => (int)($_POST['id'] ?? 0),
                 'verso'        => (string)($_POST['verso'] ?? ''),
                 'motivo'       => (string)($_POST['motivo'] ?? 'noleggio'),
+                // Verso dove: la riga di noleggio la scrive la pagina, che
+                // sa quale noleggio ha quel mezzo oggi.
+                'noleggio_riga_id' => $_POST['noleggio_riga_id'] ?? null,
                 'note'         => trim((string)($_POST['note'] ?? '')) ?: null,
                 'contaore'     => $_POST['contaore'] ?? null,
                 'carburante'   => trim((string)($_POST['carburante'] ?? '')) ?: null,
@@ -1052,7 +1055,6 @@ final class NoleggiController
             'quanti'       => count($viaggi),
             'daProgrammare'=> $srv->daProgrammare($cid, $dal, $al),
             'camion'       => $srv->camion($cid, false),
-            'autisti'      => $srv->autisti($cid),
             'collegamenti' => $this->collegamentiGiornata($request, '/noleggi/trasporti'),
         ];
 
@@ -1088,7 +1090,6 @@ final class NoleggiController
                 'ora'               => (string)($_POST['ora'] ?? ''),
                 'tipo'              => (string)($_POST['tipo'] ?? 'nostro'),
                 'camion_id'         => $_POST['camion_id'] ?? null,
-                'autista_user_id'   => $_POST['autista_user_id'] ?? null,
                 'vettore'           => $_POST['vettore'] ?? null,
                 'contratto_vettore' => $_POST['contratto_vettore'] ?? null,
                 'costo'             => $_POST['costo'] ?? '',

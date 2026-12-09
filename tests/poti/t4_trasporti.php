@@ -46,7 +46,7 @@ rifiuta(fn() => $tr->salva($cid, ['data' => 'domani'],
 // ── 3. Un viaggio con due macchine ──────────────────────────────────────
 $v = $tr->salva($cid, [
     'data' => $oggi, 'ora' => '07:30', 'tipo' => 'nostro',
-    'camion_id' => $camion, 'autista_user_id' => 42,
+    'camion_id' => $camion,
 ], [
     ['verso' => 'consegna', 'noleggio_riga_id' => $r1],
     ['verso' => 'consegna', 'noleggio_riga_id' => $r2],

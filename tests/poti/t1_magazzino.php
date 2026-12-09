@@ -91,6 +91,31 @@ $mag->registra($altra, ['oggetto_tipo' => 'macchina', 'oggetto_id' => $mx,
 $ultimi = $mag->ultimiMovimenti($cid);
 falso(isset($ultimi["macchina:$mx"]), 'il movimento di un\'altra societa\' non si vede');
 
+// ── 7b. L'uscita dice anche verso dove ──────────────────────────────────
+// La pagina manda la riga di noleggio; l'ultimo movimento deve riportare
+// cliente e cantiere. Senza, il magazzino sa che il mezzo e' uscito e non
+// dove sia andato, ed e' proprio la domanda che gli viene fatta.
+$nol2 = noleggio($pdo, $cid, 'Bianchi srl', 'Brescia');
+$rg2  = riga($pdo, $nol2, $m1, $oggi, date('Y-m-d', strtotime('+3 days')));
+$mag->registra($cid, [
+    'oggetto_tipo' => 'macchina', 'oggetto_id' => $m1, 'verso' => 'uscita',
+    'motivo' => 'noleggio', 'noleggio_riga_id' => $rg2,
+    'quando' => date('Y-m-d H:i:s', strtotime('+1 hour')), 'user_id' => 42,
+]);
+$ultimi = $mag->ultimiMovimenti($cid);
+uguale($ultimi["macchina:$m1"]['mov_cliente'], 'Bianchi srl', 'uscita su noleggio: il cliente resta scritto');
+uguale($ultimi["macchina:$m1"]['mov_luogo'], 'Brescia', 'e il cantiere');
+
+// Un'uscita per l'officina non ha noleggio: il campo resta vuoto invece
+// di prendersi il cliente del noleggio che scade addosso al mezzo.
+$mag->registra($cid, [
+    'oggetto_tipo' => 'macchina', 'oggetto_id' => $m3, 'verso' => 'uscita',
+    'motivo' => 'officina', 'user_id' => 42,
+]);
+$ultimi = $mag->ultimiMovimenti($cid);
+falso((bool)$ultimi["macchina:$m3"]['mov_cliente'], 'uscita per officina: nessun cliente');
+uguale($ultimi["macchina:$m3"]['motivo'], 'officina', 'e il motivo resta officina');
+
 // ── 8. Dati sbagliati: si rifiutano ─────────────────────────────────────
 rifiuta(fn() => $mag->registra($cid, ['oggetto_tipo' => 'cestello',
     'oggetto_id' => 1, 'verso' => 'uscita']), 'un tipo inventato');

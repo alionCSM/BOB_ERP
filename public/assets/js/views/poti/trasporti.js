@@ -1,14 +1,12 @@
 /*
- * Poti — il libro dei trasporti.
+ * Poti — trasporti.
  *
  * Tre cose: spuntare dall'elenco di cosa manca e farne un viaggio,
- * aprire il modulo del viaggio, e segnare partito/arrivato senza
- * ricaricare la pagina.
+ * aprire la modale, e segnare partito/arrivato senza ricaricare.
  *
- * Il modulo non si costruisce qui: sta in un <template> scritto dal
- * server, perche' le opzioni di camion e autisti le sa solo lui — sono
- * quelle di questa societa', e scriverle nel JavaScript vorrebbe dire
- * averle anche per le altre.
+ * La modale sta nel documento e non la costruisce il JavaScript: le
+ * opzioni dei camion le scrive il server, che e' l'unico a sapere quali
+ * sono di questa societa'.
  */
 (function () {
     'use strict';
@@ -16,8 +14,13 @@
     const pagina = document.querySelector('.tr-page');
     if (!pagina) return;
 
-    const corpo   = document.getElementById('tr-corpo');
-    const modello = document.getElementById('tr-modulo');
+    const corpo  = document.getElementById('tr-corpo');
+    const modal  = document.getElementById('tr-modal');
+    const form   = document.getElementById('tr-form');
+    const errore = document.getElementById('tr-errore');
+    const tipo   = document.getElementById('tr-tipo');
+
+    let carico = [];
 
     function esc(t) {
         const d = document.createElement('div');
@@ -25,72 +28,71 @@
         return d.innerHTML;
     }
 
-    // ── Spuntare cosa manca ──────────────────────────────────────────────
-    document.addEventListener('change', function (e) {
-        if (e.target.classList && e.target.classList.contains('tr-manca-spunta')) {
-            contaSelezionati();
-        }
-    });
-
+    // ── Cosa manca: spunte e conteggio ───────────────────────────────────
     function selezionati() {
         return Array.prototype.map.call(
-            document.querySelectorAll('.tr-manca-spunta:checked'),
+            document.querySelectorAll('.tr-spunta:checked'),
             function (c) { return { valore: c.value, etichetta: c.dataset.trEt || c.value }; }
         );
     }
 
-    function contaSelezionati() {
+    function conta() {
         const n = selezionati().length;
-        const b = document.getElementById('tr-manca-sel');
+        const b = document.getElementById('tr-sel');
         if (b) b.textContent = String(n);
-        const bottone = document.getElementById('tr-manca-crea');
+        const bottone = document.getElementById('tr-crea');
         if (bottone) bottone.disabled = n === 0;
     }
 
-    // ── Aprire il modulo ─────────────────────────────────────────────────
+    document.addEventListener('change', function (e) {
+        if (e.target.classList && e.target.classList.contains('tr-spunta')) conta();
+    });
+
+    // ── Aprire e chiudere ────────────────────────────────────────────────
     document.addEventListener('click', function (e) {
-        if (e.target.id === 'tr-nuovo') {
-            apri([]);
-        } else if (e.target.id === 'tr-manca-crea'
-                   || (e.target.closest && e.target.closest('#tr-manca-crea'))) {
-            apri(selezionati());
+        const b = e.target.closest ? e.target.closest('button') : null;
+        if (!b) return;
+
+        if (b.id === 'tr-nuovo')      apri([]);
+        else if (b.id === 'tr-crea')  apri(selezionati());
+        else if (b.hasAttribute('data-tr-chiudi')) chiudi();
+        else if (b.classList.contains('tr-voce-via')) {
+            carico.splice(Number(b.dataset.i), 1);
+            disegna();
         }
     });
 
-    let velo = null;
-    let carico = [];
+    modal.addEventListener('click', function (e) {
+        if (e.target === modal) chiudi();
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') chiudi();
+    });
 
     function apri(voci) {
-        chiudi();
         carico = voci.slice();
-
-        velo = document.createElement('div');
-        velo.className = 'tr-velo';
-        velo.appendChild(modello.content.cloneNode(true));
-        document.body.appendChild(velo);
-
-        disegnaCarico();
-
-        // nostro / esterno: si mostrano solo i campi che servono. Tenerli
-        // tutti a vista vuol dire farsi chiedere il costo del vettore per
-        // un viaggio fatto col nostro camion.
-        const tipo = velo.querySelector('.tr-tipo');
-        tipo.addEventListener('change', function () {
-            velo.querySelector('.tr-se-nostro').hidden  = tipo.value !== 'nostro';
-            velo.querySelector('.tr-se-esterno').hidden = tipo.value !== 'esterno';
-        });
-
-        velo.addEventListener('click', function (e) {
-            if (e.target === velo || e.target.classList.contains('tr-annulla')) chiudi();
-            const via = e.target.closest ? e.target.closest('.tr-form-voce-via') : null;
-            if (via) {
-                carico.splice(Number(via.dataset.i), 1);
-                disegnaCarico();
-            }
-        });
-
-        velo.querySelector('.tr-form').addEventListener('submit', invia);
+        form.reset();
+        errore.textContent = '';
+        document.getElementById('tr-salva').disabled = false;
+        mostraCampi();
+        disegna();
+        modal.hidden = false;
     }
+
+    function chiudi() {
+        modal.hidden = true;
+    }
+
+    // Nostro / esterno: a vista solo i campi che servono. Tenerli tutti
+    // vuol dire farsi chiedere il costo del vettore per un viaggio fatto
+    // col nostro camion.
+    function mostraCampi() {
+        const nostro = tipo.value === 'nostro';
+        pagina.querySelectorAll('.tr-se-nostro').forEach(function (el) { el.hidden = !nostro; });
+        pagina.querySelectorAll('.tr-se-esterno').forEach(function (el) { el.hidden = nostro; });
+    }
+    tipo.addEventListener('change', mostraCampi);
 
     /**
      * Il carico, con le caselle nascoste che poi vengono mandate.
@@ -99,33 +101,28 @@
      * elemento: con gli indici che scalano, cancellare a mano la riga
      * giusta e' il posto dove si sbaglia.
      */
-    function disegnaCarico() {
-        const dove = velo.querySelector('#tr-form-voci');
+    function disegna() {
+        const dove = document.getElementById('tr-carico');
         if (!carico.length) {
-            dove.innerHTML = '<p class="tr-form-vuoto">Nessun mezzo selezionato. '
-                           + 'Chiudere e spuntarli nell\'elenco delle consegne e dei ritiri '
-                           + 'da programmare.</p>';
+            dove.innerHTML = '<p class="tr-carico-vuoto">Nessun mezzo selezionato: '
+                           + 'chiudere e spuntarlo nell\'elenco da programmare.</p>';
             return;
         }
         dove.innerHTML = carico.map(function (v, i) {
-            const verso = v.valore.split(':')[0];
-            return '<div class="tr-form-voce">'
-                 + '<b>' + (verso === 'consegna' ? 'Consegna' : 'Ritiro') + '</b>'
+            return '<div class="tr-voce">'
                  + '<span>' + esc(v.etichetta) + '</span>'
                  + '<input type="hidden" name="carico[]" value="' + esc(v.valore) + '">'
-                 + '<button type="button" class="tr-form-voce-via" data-i="' + i
+                 + '<button type="button" class="tr-voce-via" data-i="' + i
                  + '" aria-label="Togli dal viaggio">&times;</button>'
                  + '</div>';
         }).join('');
     }
 
-    function invia(e) {
+    // ── Salvare ──────────────────────────────────────────────────────────
+    form.addEventListener('submit', function (e) {
         e.preventDefault();
-        const form = e.target;
-        const errore = velo.querySelector('#tr-form-errore');
         errore.textContent = '';
-
-        const salva = velo.querySelector('.tr-salva');
+        const salva = document.getElementById('tr-salva');
         salva.disabled = true;
 
         fetch(form.action, {
@@ -135,13 +132,10 @@
         })
             .then(function (r) { return r.json().catch(function () { return {}; }); })
             .then(function (d) {
-                if (d && d.ok) {
-                    location.reload();
-                    return;
-                }
-                // Il messaggio arriva dal server e non si inventa qui: la
-                // regola che ha rifiutato sta li', e due versioni della
-                // stessa regola divergono.
+                if (d && d.ok) { location.reload(); return; }
+                // Il messaggio arriva dal server: la regola che ha
+                // rifiutato sta li', e due copie della stessa regola
+                // divergono.
                 errore.textContent = (d && d.messaggio) || 'Non riuscito';
                 salva.disabled = false;
             })
@@ -149,28 +143,19 @@
                 errore.textContent = 'Non riuscito';
                 salva.disabled = false;
             });
-    }
-
-    function chiudi() {
-        if (velo) { velo.remove(); velo = null; }
-    }
-
-    document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') chiudi();
     });
 
-    // ── Partito / arrivato ───────────────────────────────────────────────
+    // ── Partito / arrivato / annullato ───────────────────────────────────
     document.addEventListener('submit', function (e) {
-        const form = e.target;
-        if (!form.classList || !form.classList.contains('tr-form-segna')) return;
+        const f = e.target;
+        if (!f.classList || !f.classList.contains('tr-form-segna')) return;
 
         e.preventDefault();
-        const b = form.querySelector('button');
-        if (b) b.disabled = true;
+        f.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
 
-        fetch(form.action, {
+        fetch(f.action, {
             method: 'POST',
-            body: new FormData(form),
+            body: new FormData(f),
             headers: { 'X-Requested-With': 'XMLHttpRequest' },
         })
             .then(function (r) { return r.ok ? aggiorna() : location.reload(); })
@@ -178,7 +163,7 @@
     });
 
     /**
-     * Rilegge il corpo.
+     * Rilegge il corpo dal server.
      *
      * Segnare una partenza cambia anche il magazzino e l'elenco di cosa
      * manca: disegnare il nuovo stato qui vorrebbe dire rifare nel
@@ -190,12 +175,9 @@
 
         return fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
             .then(function (r) { return r.text(); })
-            .then(function (html) {
-                corpo.innerHTML = html;
-                contaSelezionati();
-            })
+            .then(function (html) { corpo.innerHTML = html; conta(); })
             .catch(function () { location.reload(); });
     }
 
-    contaSelezionati();
+    conta();
 }());

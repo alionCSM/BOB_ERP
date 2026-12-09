@@ -57,9 +57,14 @@ final class Magazzino
      */
     public function ultimiMovimenti(int $companyId): array
     {
+        // Il cliente e il cantiere del movimento, non quelli del noleggio di
+        // oggi: dove sta il mezzo lo dice chi l'ha fatto uscire, e un
+        // noleggio dedotto dalle date puo' essere un altro.
         $sql = "
-            SELECT m.*
+            SELECT m.*, n.cliente AS mov_cliente, n.luogo AS mov_luogo
             FROM   pn_movimenti m
+            LEFT JOIN pn_noleggi_righe r ON r.id = m.noleggio_riga_id
+            LEFT JOIN pn_noleggi       n ON n.id = r.noleggio_id
             WHERE  m.group_company_id = :cid
               AND  m.id = (
                      SELECT m2.id

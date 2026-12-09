@@ -89,26 +89,35 @@
 
                                 {# Scritto, non sottinteso: la posizione e'
                                    dedotta dal noleggio e nessuno l'ha
-                                   registrata. Chi va a prendere il mezzo deve
-                                   saperlo prima di partire. #}
+                                   registrata. Una riga piccola e non una
+                                   seconda pillola: la colonna ne ha gia' una,
+                                   e due pillole affiancate si leggono come due
+                                   stati. #}
                                 {% if r.presunto and r.stato != 'sconosciuto' %}
-                                    <span class="ac-stato ac-stato-manutenzione"
-                                          title="Dedotta dal noleggio in corso: nessuna registrazione di magazzino">
-                                        da confermare
-                                    </span>
+                                    <span class="ac-tel">non registrata</span>
                                 {% endif %}
                             </td>
 
+                            {# Dove: prima quello che e' stato registrato
+                               all'uscita, e solo dopo il noleggio dedotto
+                               dalle date. Al contrario un mezzo uscito per
+                               l'officina risultava dal cliente del noleggio
+                               che gli scadeva addosso. #}
                             <td class="mg-dove">
-                                {% if r.stato == 'fuori' and r.noleggio %}
-                                    {{ r.noleggio.cliente }}{% if r.noleggio.luogo %} · {{ r.noleggio.luogo }}{% endif %}
-                                {% elseif r.stato == 'fuori' and r.movimento and r.movimento.motivo != 'noleggio' %}
+                                {% if r.stato != 'fuori' %}
+                                    —
+                                {% elseif r.movimento and r.movimento.mov_cliente %}
+                                    {{ r.movimento.mov_cliente }}
+                                    {%- if r.movimento.mov_luogo %} · {{ r.movimento.mov_luogo }}{% endif %}
+                                {% elseif r.movimento and r.movimento.motivo != 'noleggio' %}
                                     {# il valore del campo e' una sigla: in pagina ci va la parola #}
                                     {{ {
                                         'officina':   'Officina',
                                         'inventario': 'Inventario',
                                         'altro':      'Altra destinazione',
                                     }[r.movimento.motivo] ?? r.movimento.motivo|capitalize }}
+                                {% elseif r.noleggio %}
+                                    {{ r.noleggio.cliente }}{% if r.noleggio.luogo %} · {{ r.noleggio.luogo }}{% endif %}
                                 {% else %}
                                     —
                                 {% endif %}
@@ -128,6 +137,13 @@
                                     <input type="hidden" name="id"    value="{{ r.id }}">
                                     <input type="hidden" name="verso" value="{{ verso }}">
                                     <input type="hidden" name="motivo" value="{{ r.noleggio ? 'noleggio' : 'altro' }}">
+                                    {# Dove va: la riga di noleggio in corso,
+                                       scritta dal server. Senza, il movimento
+                                       diceva che il mezzo era uscito e non
+                                       verso dove. #}
+                                    {% if r.noleggio %}
+                                        <input type="hidden" name="noleggio_riga_id" value="{{ r.noleggio.riga_id }}">
+                                    {% endif %}
                                     <button class="ac-btn {{ verso == 'uscita' ? 'ac-btn-primary' : '' }}">
                                         {{ verso == 'uscita' ? 'Uscita' : 'Rientro' }}
                                     </button>

@@ -1,115 +1,181 @@
 {#
-  I viaggi della settimana, e quello che manca.
+  I viaggi del periodo, e quello che manca.
+
+  E' l'unica parte che il server rimanda dopo un tocco (?frammento=1):
+  rimandare anche testata, filtri e camion per cambiare una riga sarebbe
+  sprecato.
 
   Attese: perGiorno, quanti, daProgrammare, dal, al, oggi, csrfToken.
 #}
 
-{# ── Cosa manca ───────────────────────────────────────────────────────────
-   Prima dei viaggi, non dopo: e' la lista che dice se l'ufficio e' in
-   pari. Messa in fondo la si guarda quando il camion e' gia' partito. #}
+{% set giorni = ['', 'lunedi', 'martedi', 'mercoledi', 'giovedi', 'venerdi', 'sabato', 'domenica'] %}
+
+{# ── Da programmare ───────────────────────────────────────────────────────
+   Prima dei viaggi, non dopo: e' l'elenco che dice cosa deve ancora
+   salire su un camion. In fondo alla pagina lo si guarda quando il
+   camion e' gia' partito. #}
 {% if daProgrammare %}
-    <section class="tr-manca">
-        <header class="tr-manca-testa">
-            <h2>Da programmare</h2>
-            <span class="tr-manca-n">{{ daProgrammare|length }}</span>
-            <button type="button" class="tr-manca-crea" id="tr-manca-crea" disabled>
-                Crea viaggio con i selezionati (<b id="tr-manca-sel">0</b>)
-            </button>
-        </header>
-
-        <div class="tr-manca-righe">
-            {% for r in daProgrammare %}
-                <label class="tr-manca-riga is-{{ r.verso }}">
-                    <input type="checkbox" class="tr-manca-spunta"
-                           value="{{ r.verso }}:{{ r.riga_id }}"
-                           data-tr-et="{{ r.mezzo }} &middot; {{ r.cliente }}">
-                    <span class="tr-manca-verso">{{ r.verso == 'consegna' ? 'Consegna' : 'Ritiro' }}</span>
-                    <span class="tr-manca-quando">{{ r.quando|date('d/m') }}</span>
-                    <span class="tr-manca-mezzo">{{ r.mezzo }}</span>
-                    <span class="tr-manca-cliente">{{ r.cliente }}{% if r.luogo %} &middot; {{ r.luogo }}{% endif %}</span>
-                </label>
-            {% endfor %}
+    <div class="ac-box">
+        <div class="ac-box-head">
+            <strong>Da programmare</strong>
+            <div class="tr-head-azioni">
+                <span class="tr-conta">{{ daProgrammare|length }} movimenti senza viaggio</span>
+                <button type="button" class="ac-btn ac-btn-primary" id="tr-crea" disabled>
+                    Crea viaggio (<b id="tr-sel">0</b>)
+                </button>
+            </div>
         </div>
-    </section>
-{% endif %}
 
-{# ── I viaggi ──────────────────────────────────────────────────────────── #}
-{% if quanti == 0 %}
-    <p class="tr-niente">Nessun viaggio programmato in questa settimana.</p>
-{% endif %}
-
-{% for giorno, viaggi in perGiorno %}
-    <section class="tr-giorno{{ giorno == oggi ? ' is-oggi' : '' }}">
-        <header class="tr-giorno-testa">
-            <b>{{ ['','lunedi','martedi','mercoledi','giovedi','venerdi','sabato','domenica'][giorno|date('N')] }}</b>
-            <span>{{ giorno|date('d/m') }}</span>
-            {% if giorno == oggi %}<i>oggi</i>{% endif %}
-            <em>{{ viaggi|length }}</em>
-        </header>
-
-        {% for v in viaggi %}
-            <article class="tr-viaggio is-{{ v.stato }}" data-tr-id="{{ v.id }}">
-                <div class="tr-viaggio-chi">
-                    {% if v.ora %}<span class="tr-ora">{{ v.ora|date('H:i') }}</span>{% endif %}
-
-                    {% if v.tipo == 'nostro' %}
-                        <span class="tr-mezzo">
-                            {{ v.camion_targa ?: 'Camion da assegnare' }}
-                            {%- if v.camion_nome %} &middot; {{ v.camion_nome }}{% endif %}
-                        </span>
-                        <span class="tr-autista">{{ v.autista ?: 'autista da assegnare' }}</span>
-                    {% else %}
-                        <span class="tr-mezzo">{{ v.vettore ?: 'Vettore esterno' }}</span>
-                        <span class="tr-autista">
-                            esterno{% if v.contratto_vettore %} &middot; {{ v.contratto_vettore }}{% endif %}
-                            {%- if v.costo %} &middot; {{ v.costo|number_format(2, ',', '.') }} &euro;{% endif %}
-                        </span>
-                    {% endif %}
-                </div>
-
-                <div class="tr-viaggio-carico">
-                    {% for r in v.righe %}
-                        <span class="tr-pezzo is-{{ r.verso }}">
-                            <i>{{ r.verso == 'consegna' ? '&rarr;' : '&larr;' }}</i>
-                            {{ r.mezzo ?: 'mezzo' }}
-                            {% if r.cliente %}<em>{{ r.cliente }}</em>{% endif %}
-                        </span>
+        <div class="ac-table-wrap">
+            <table class="ac-table">
+                <thead>
+                    <tr>
+                        <th class="tr-col-spunta"></th>
+                        <th>Data</th>
+                        <th>Operazione</th>
+                        <th>Mezzo</th>
+                        <th>Cliente e cantiere</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in daProgrammare %}
+                        <tr>
+                            <td class="tr-col-spunta">
+                                <input type="checkbox" class="tr-spunta"
+                                       value="{{ r.verso }}:{{ r.riga_id }}"
+                                       aria-label="Seleziona {{ r.mezzo }}"
+                                       data-tr-et="{{ r.verso == 'consegna' ? 'Consegna' : 'Ritiro' }} · {{ r.mezzo }} · {{ r.cliente }}">
+                            </td>
+                            <td class="tr-nowrap">{{ r.quando|date('d/m/Y') }}</td>
+                            <td>
+                                <span class="ac-stato ac-stato-{{ r.verso == 'consegna' ? 'confermata' : 'dismessa' }}">
+                                    {{ r.verso == 'consegna' ? 'consegna' : 'ritiro' }}
+                                </span>
+                            </td>
+                            <td class="ac-td-targa">{{ r.mezzo ?: '—' }}</td>
+                            <td>{{ r.cliente }}{% if r.luogo %} &middot; {{ r.luogo }}{% endif %}</td>
+                        </tr>
                     {% endfor %}
-                </div>
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% endif %}
 
-                <div class="tr-viaggio-stato">
-                    {# Le due date vere, quando ci sono. Sono meta' delle
-                       quattro date di ogni mezzo di questo viaggio. #}
-                    {% if v.partito_at %}
-                        <span class="tr-quando">Partito {{ v.partito_at|date('d/m H:i') }}</span>
-                    {% endif %}
-                    {% if v.arrivato_at %}
-                        <span class="tr-quando">Arrivato {{ v.arrivato_at|date('d/m H:i') }}</span>
-                    {% endif %}
-                </div>
+{# ── I viaggi ───────────────────────────────────────────────────────────── #}
+<div class="ac-box">
+    <div class="ac-box-head">
+        <strong>Viaggi</strong>
+        <span class="tr-conta">
+            {{ dal|date('d/m/Y') }} &ndash; {{ al|date('d/m/Y') }} &middot;
+            {{ quanti }} {{ quanti == 1 ? 'viaggio' : 'viaggi' }}
+        </span>
+    </div>
 
-                <div class="tr-viaggio-fai">
-                    {# Un bottone solo, quello del passo successivo. Partito
-                       e arrivato insieme si premono nell'ordine sbagliato. #}
-                    {% if not v.partito_at %}
-                        <form method="POST" action="/noleggi/trasporti/segna" class="tr-form-segna">
-                            <input type="hidden" name="_csrf" value="{{ csrfToken }}">
-                            <input type="hidden" name="id" value="{{ v.id }}">
-                            <input type="hidden" name="cosa" value="partito">
-                            <button class="tr-btn is-parte">Partito</button>
-                        </form>
-                    {% elseif not v.arrivato_at %}
-                        <form method="POST" action="/noleggi/trasporti/segna" class="tr-form-segna">
-                            <input type="hidden" name="_csrf" value="{{ csrfToken }}">
-                            <input type="hidden" name="id" value="{{ v.id }}">
-                            <input type="hidden" name="cosa" value="arrivato">
-                            <button class="tr-btn is-arriva">Arrivato</button>
-                        </form>
-                    {% else %}
-                        <span class="tr-fatto">Completato</span>
-                    {% endif %}
-                </div>
-            </article>
-        {% endfor %}
-    </section>
-{% endfor %}
+    <div class="ac-table-wrap">
+        <table class="ac-table tr-tab">
+            <thead>
+                <tr>
+                    <th>Ora</th>
+                    <th>Vettore</th>
+                    <th>Carico</th>
+                    <th>Stato</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for giorno, viaggi in perGiorno %}
+                    <tr class="tr-giorno{{ giorno == oggi ? ' is-oggi' : '' }}">
+                        <td colspan="5">
+                            {{ giorni[giorno|date('N')] }} {{ giorno|date('d/m/Y') }}
+                            {%- if giorno == oggi %} &middot; oggi{% endif %}
+                        </td>
+                    </tr>
+
+                    {% for v in viaggi %}
+                        <tr>
+                            <td class="tr-nowrap">{{ v.ora ? v.ora|date('H:i') : '—' }}</td>
+
+                            <td>
+                                {% if v.tipo == 'nostro' %}
+                                    <span class="ac-td-targa">{{ v.camion_targa ?: 'da assegnare' }}</span>
+                                    {% if v.camion_nome %}<span class="ac-tel">{{ v.camion_nome }}</span>{% endif %}
+                                {% else %}
+                                    <span class="ac-td-targa">{{ v.vettore ?: 'vettore esterno' }}</span>
+                                    <span class="ac-tel">
+                                        esterno
+                                        {%- if v.contratto_vettore %} &middot; {{ v.contratto_vettore }}{% endif %}
+                                        {%- if v.costo %} &middot; &euro; {{ v.costo|number_format(2, ',', '.') }}{% endif %}
+                                    </span>
+                                {% endif %}
+                            </td>
+
+                            <td class="tr-carico-cella">
+                                {% for r in v.righe %}
+                                    <div class="tr-pezzo">
+                                        <span class="ac-stato ac-stato-{{ r.verso == 'consegna' ? 'confermata' : 'dismessa' }}">
+                                            {{ r.verso == 'consegna' ? 'consegna' : 'ritiro' }}
+                                        </span>
+                                        <b>{{ r.mezzo ?: 'mezzo' }}</b>
+                                        {% if r.cliente %}
+                                            <span>{{ r.cliente }}{% if r.luogo %} &middot; {{ r.luogo }}{% endif %}</span>
+                                        {% endif %}
+                                    </div>
+                                {% else %}
+                                    <span class="tr-vuoto">nessun mezzo</span>
+                                {% endfor %}
+                            </td>
+
+                            <td>
+                                {% if v.arrivato_at %}
+                                    <span class="ac-stato ac-stato-attiva">completato</span>
+                                {% elseif v.partito_at %}
+                                    <span class="ac-stato ac-stato-manutenzione">in viaggio</span>
+                                {% else %}
+                                    <span class="ac-stato ac-stato-confermata">programmato</span>
+                                {% endif %}
+
+                                {% if v.partito_at %}
+                                    <span class="ac-tel">partito {{ v.partito_at|date('d/m H:i') }}</span>
+                                {% endif %}
+                                {% if v.arrivato_at %}
+                                    <span class="ac-tel">arrivato {{ v.arrivato_at|date('d/m H:i') }}</span>
+                                {% endif %}
+                            </td>
+
+                            <td class="right tr-fai">
+                                {# Un bottone solo, quello del passo successivo:
+                                   partito e arrivato affiancati si premono
+                                   nell'ordine sbagliato. #}
+                                {% if not v.partito_at %}
+                                    <form method="POST" action="/noleggi/trasporti/segna" class="tr-form-segna">
+                                        <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+                                        <input type="hidden" name="id" value="{{ v.id }}">
+                                        <input type="hidden" name="cosa" value="partito">
+                                        <button class="ac-btn ac-btn-primary">Partito</button>
+                                    </form>
+                                    <form method="POST" action="/noleggi/trasporti/annulla" class="tr-form-segna">
+                                        <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+                                        <input type="hidden" name="id" value="{{ v.id }}">
+                                        <button class="ac-link">annulla</button>
+                                    </form>
+                                {% elseif not v.arrivato_at %}
+                                    <form method="POST" action="/noleggi/trasporti/segna" class="tr-form-segna">
+                                        <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+                                        <input type="hidden" name="id" value="{{ v.id }}">
+                                        <input type="hidden" name="cosa" value="arrivato">
+                                        <button class="ac-btn ac-btn-primary">Arrivato</button>
+                                    </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                {% endfor %}
+
+                {% if quanti == 0 %}
+                    <tr><td colspan="5" class="ac-empty">Nessun viaggio nel periodo.</td></tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
