@@ -1,0 +1,128 @@
+{#
+  L'elenco del magazzino, e il giorno zero.
+
+  E' l'unica cosa che il server rimanda dopo un tocco (?frammento=1):
+  ricaricare testata, conti e ricerca per cambiare una riga sarebbe
+  sprecato su un tablet in piazzale.
+
+  Attese: elenco, conti, cerca, statoScelto, inventario, csrfToken.
+#}
+
+{% if inventario %}
+    {# ── Il giorno zero ───────────────────────────────────────────────────
+       Finche' non c'e' nemmeno un movimento, la pagina si apre cosi':
+       duecento bottoni uno per uno non li preme nessuno. Si spunta cosa
+       c'e' in piazzale e si manda tutto insieme.
+
+       Quello che NON si spunta non diventa "fuori" per decreto: resta
+       senza movimenti, e lo si ritrova o fra i fuori (se ha un noleggio in
+       corso) o fra quelli che non si sa dove siano. Scrivere un'uscita per
+       una cosa che nessuno ha visto partire vorrebbe dire inventare un
+       fatto. #}
+    <form method="POST" action="/noleggi/magazzino/inventario" class="mg-inv">
+        <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+
+        <div class="mg-inv-testa">
+            <h2>Cosa c'e' in piazzale adesso</h2>
+            <p>
+                Si fa una volta sola. Spunta quello che vedi: il resto
+                risultera' fuori se ha un noleggio in corso, altrimenti
+                finira' fra quelli che non si sa dove siano.
+            </p>
+            <div class="mg-inv-azioni">
+                <button type="button" class="mg-inv-tutti" id="mg-inv-tutti">Spunta tutto</button>
+                <span class="mg-inv-conto"><b id="mg-inv-n">0</b> spuntati</span>
+                <button class="mg-inv-vai">Salva l'inventario</button>
+            </div>
+        </div>
+
+        <div class="mg-inv-griglia">
+            {% for r in elenco %}
+                <label class="mg-inv-voce">
+                    <input type="checkbox" name="presenti[]"
+                           value="{{ r.tipo_oggetto }}:{{ r.id }}">
+                    <span class="mg-inv-et">{{ r.etichetta }}</span>
+                    <span class="mg-inv-sotto">{{ r.sotto }}</span>
+                </label>
+            {% endfor %}
+        </div>
+    </form>
+
+{% else %}
+
+    <div class="mg-elenco">
+        {% for r in elenco %}
+            {% set chiave = r.tipo_oggetto ~ ':' ~ r.id %}
+            <article class="mg-riga is-{{ r.stato }}{{ r.presunto ? ' is-presunto' : '' }}"
+                     data-mg-cerca="{{ r.cerca }}" data-mg-chiave="{{ chiave }}">
+
+                <div class="mg-riga-cosa">
+                    <span class="mg-et">{{ r.etichetta }}</span>
+                    <span class="mg-sotto">{{ r.sotto }}</span>
+                    {% if r.manutenzione %}<span class="mg-tag">in manutenzione</span>{% endif %}
+                </div>
+
+                <div class="mg-riga-dove">
+                    {% if r.stato == 'dentro' %}
+                        <span class="mg-stato">In magazzino</span>
+                    {% elseif r.stato == 'fuori' %}
+                        <span class="mg-stato">Fuori</span>
+                        {% if r.noleggio %}
+                            <span class="mg-dove">
+                                {{ r.noleggio.cliente }}{% if r.noleggio.luogo %} · {{ r.noleggio.luogo }}{% endif %}
+                            </span>
+                        {% elseif r.movimento and r.movimento.motivo != 'noleggio' %}
+                            <span class="mg-dove">{{ r.movimento.motivo }}</span>
+                        {% endif %}
+                    {% else %}
+                        <span class="mg-stato">Non si sa dov'e'</span>
+                    {% endif %}
+
+                    {# "Presunto" e' scritto perche' e' una deduzione nostra,
+                       non una cosa che qualcuno ha visto. Chi legge deve
+                       sapere la differenza prima di andare a cercare il
+                       mezzo dove non c'e'. #}
+                    {% if r.presunto and r.stato != 'sconosciuto' %}
+                        <span class="mg-presunto" title="Nessuno l'ha segnato: lo diciamo dal noleggio">
+                            presunto
+                        </span>
+                    {% elseif r.movimento %}
+                        <span class="mg-quando">
+                            {{ r.movimento.quando|date('d/m H:i') }}
+                        </span>
+                    {% endif %}
+                </div>
+
+                <div class="mg-riga-fai">
+                    {# Un bottone solo, quello che ha senso adesso. Due
+                       bottoni uguali affiancati si premono a caso. #}
+                    {% set verso = r.stato == 'dentro' ? 'uscita' : 'rientro' %}
+                    <form method="POST" action="/noleggi/magazzino/movimento" class="mg-form">
+                        <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+                        <input type="hidden" name="tipo"  value="{{ r.tipo_oggetto }}">
+                        <input type="hidden" name="id"    value="{{ r.id }}">
+                        <input type="hidden" name="verso" value="{{ verso }}">
+                        <input type="hidden" name="motivo"
+                               value="{{ r.noleggio ? 'noleggio' : 'altro' }}">
+                        <button class="mg-btn is-{{ verso }}">
+                            {{ verso == 'uscita' ? 'Esce' : 'Rientra' }}
+                        </button>
+                    </form>
+
+                    <button type="button" class="mg-storia"
+                            data-mg-storia="{{ r.tipo_oggetto }}" data-mg-id="{{ r.id }}"
+                            aria-label="Storia di {{ r.etichetta }}">⋯</button>
+                </div>
+            </article>
+        {% else %}
+            <p class="mg-niente">
+                {% if cerca or statoScelto %}
+                    Niente che corrisponda.
+                {% else %}
+                    Non c'e' ancora nessun mezzo.
+                {% endif %}
+            </p>
+        {% endfor %}
+    </div>
+
+{% endif %}

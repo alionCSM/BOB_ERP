@@ -260,7 +260,12 @@ if ($uri === '/noleggi' || str_starts_with($uri, '/noleggi/')) {
            ->post('/noleggi/ripristina',     [NoleggiController::class, 'ripristina'])
            ->post('/noleggi/giornata/foto',         [NoleggiController::class, 'caricaFoto'])
            ->post('/noleggi/giornata/foto/elimina', [NoleggiController::class, 'eliminaFoto'])
-           ->get('/noleggi/foto/{id}',              [NoleggiController::class, 'mostraFoto']);
+           ->get('/noleggi/foto/{id}',              [NoleggiController::class, 'mostraFoto'])
+           // il piazzale: dov'e' ogni cosa, e il bottone esce/rientra
+           ->get('/noleggi/magazzino',            [NoleggiController::class, 'magazzino'])
+           ->post('/noleggi/magazzino/movimento',  [NoleggiController::class, 'movimento'])
+           ->post('/noleggi/magazzino/inventario', [NoleggiController::class, 'inventario'])
+           ->get('/noleggi/magazzino/storia',      [NoleggiController::class, 'storia']);
 
     $router->dispatch($request, $container);
 }

@@ -642,7 +642,6 @@ final class NoleggiController
         $cid  = $this->companyId();
 
         $data = VistaImpegni::data($_GET['data'] ?? '', date('Y-m-d'));
-        $user = $this->utente($request);
 
         // Stessa pagina delle autocarrate: qui l'unita' e' la singola
         // macchina del noleggio, ma la scheda che ne esce e' identica.
@@ -655,14 +654,7 @@ final class NoleggiController
         // solo, e ogni gruppo avrebbe una scheda sola.
         $blocchi = Giornata::blocchi($righe, Giornata::MACCHINA, $foto, true);
 
-        $collegamenti = [];
-        if ($user->canAccess('pn_noleggi')) {
-            $collegamenti = [
-                ['href' => '/noleggi', 'label' => "Disponibilita'"],
-                ['href' => '/noleggi/elenco', 'label' => 'Noleggi'],
-                ['href' => '/noleggi/macchine', 'label' => 'Mezzi'],
-            ];
-        }
+        $collegamenti = $this->collegamentiGiornata($request, '/noleggi/giornata');
 
         $vista = [
             'titolo'       => 'Giornata mezzi sollevamento',
@@ -856,5 +848,164 @@ final class NoleggiController
             && $servizio->elimina($this->companyId(), (int)$foto['id']);
 
         Response::json(['ok' => $ok]);
+    }
+
+    // ── GET /noleggi/magazzino — il piazzale ────────────────────────────────
+
+    /**
+     * Cosa c'e' in magazzino, cosa e' fuori, cosa non si sa.
+     *
+     * Pagina distinta dalla giornata, e non la stessa con un filtro. La
+     * giornata risponde a "cosa si muove oggi" e ragiona per noleggio; qui
+     * la domanda e' "dov'e' questa cosa", e si ragiona per oggetto. Due
+     * domande diverse nella stessa schermata vogliono dire che chi arriva
+     * deve prima capire quale sta guardando.
+     *
+     * Niente importi: come la giornata, e' una pagina da piazzale.
+     */
+    public function magazzino(Request $request): void
+    {
+        $this->assertGiornata($request);
+        $cid = $this->companyId();
+        $mag = new \App\Service\Poti\Magazzino($this->conn);
+
+        $cerca = trim((string)($_GET['q'] ?? ''));
+        $stato = in_array($_GET['stato'] ?? '', ['dentro', 'fuori', 'sconosciuto'], true)
+                 ? (string)$_GET['stato'] : '';
+
+        // I conti si fanno sull'elenco intero, non su quello filtrato: se
+        // cambiassero col filtro non direbbero piu' quanto manca, e sono
+        // l'unica cosa che si guarda per sapere se il piazzale torna.
+        $tutto   = $mag->elenco($cid);
+        $elenco  = ($cerca === '' && $stato === '')
+                 ? $tutto
+                 : $mag->elenco($cid, ['q' => $cerca, 'stato' => $stato]);
+
+        $vista = [
+            'titolo'     => 'Magazzino',
+            'elenco'     => $elenco,
+            'conti'      => $mag->conti($tutto),
+            'cerca'      => $cerca,
+            'statoScelto'=> $stato,
+            // Il giorno zero: finche' non c'e' un movimento la pagina si
+            // apre in modo inventario, perche' con tutto "non si sa" i
+            // bottoni uno per uno sarebbero duecento tocchi.
+            'inventario' => !$mag->giaPartito($cid),
+            'collegamenti' => $this->collegamentiGiornata($request, '/noleggi/magazzino'),
+        ];
+
+        if (isset($_GET['frammento'])) {
+            Response::view('poti/_magazzino_corpo.html.twig', $request, $vista);
+        }
+        Response::view('poti/magazzino.html.twig', $request, $vista);
+    }
+
+    // ── POST /noleggi/magazzino/movimento ───────────────────────────────────
+
+    /** Una cosa esce o rientra. */
+    public function movimento(Request $request): void
+    {
+        $this->assertGiornata($request);
+        $cid = $this->companyId();
+        $mag = new \App\Service\Poti\Magazzino($this->conn);
+
+        try {
+            $id = $mag->registra($cid, [
+                'oggetto_tipo' => (string)($_POST['tipo'] ?? ''),
+                'oggetto_id'   => (int)($_POST['id'] ?? 0),
+                'verso'        => (string)($_POST['verso'] ?? ''),
+                'motivo'       => (string)($_POST['motivo'] ?? 'noleggio'),
+                'note'         => trim((string)($_POST['note'] ?? '')) ?: null,
+                'contaore'     => $_POST['contaore'] ?? null,
+                'carburante'   => trim((string)($_POST['carburante'] ?? '')) ?: null,
+                'user_id'      => (int)$this->utente($request)->id,
+            ]);
+        } catch (\Throwable $e) {
+            if ($request->isAjax()) {
+                Response::json(['ok' => false, 'messaggio' => $e->getMessage()], 422);
+            }
+            Response::redirect('/noleggi/magazzino');
+        }
+
+        if ($request->isAjax()) {
+            Response::json(['ok' => true, 'id' => $id]);
+        }
+        Response::redirect('/noleggi/magazzino');
+    }
+
+    // ── POST /noleggi/magazzino/inventario ──────────────────────────────────
+
+    /**
+     * Il giorno zero: si spunta cosa c'e' in piazzale.
+     *
+     * Quello che non viene spuntato NON diventa "fuori" per decreto: resta
+     * senza movimenti, e la pagina lo mostra fuori solo se ha un noleggio
+     * in corso, oppure fra quelli che non si sa dove siano. Scrivere
+     * un'uscita per una cosa che nessuno ha visto partire vorrebbe dire
+     * inventare un fatto.
+     */
+    public function inventario(Request $request): void
+    {
+        $this->assertGiornata($request);
+        $cid = $this->companyId();
+
+        $presenti = [];
+        foreach ((array)($_POST['presenti'] ?? []) as $chiave) {
+            [$tipo, $id] = array_pad(explode(':', (string)$chiave, 2), 2, '');
+            if (in_array($tipo, ['macchina', 'attrezzatura'], true) && (int)$id > 0) {
+                $presenti[] = ['tipo' => $tipo, 'id' => (int)$id];
+            }
+        }
+
+        $n = (new \App\Service\Poti\Magazzino($this->conn))
+                ->inventario($cid, $presenti, (int)$this->utente($request)->id);
+
+        if ($request->isAjax()) {
+            Response::json(['ok' => true, 'quante' => $n]);
+        }
+        Response::redirect('/noleggi/magazzino?inventario=' . $n);
+    }
+
+    // ── GET /noleggi/magazzino/storia ───────────────────────────────────────
+
+    /** Le ultime entrate e uscite di una cosa. */
+    public function storia(Request $request): void
+    {
+        $this->assertGiornata($request);
+
+        $tipo = (string)($_GET['tipo'] ?? '');
+        if (!in_array($tipo, ['macchina', 'attrezzatura'], true)) {
+            Response::json(['ok' => false, 'messaggio' => 'Tipo non valido'], 422);
+        }
+
+        Response::json([
+            'ok'    => true,
+            'righe' => (new \App\Service\Poti\Magazzino($this->conn))
+                           ->storia($this->companyId(), $tipo, (int)($_GET['id'] ?? 0), 30),
+        ]);
+    }
+
+    /**
+     * I collegamenti in cima alle pagine da piazzale.
+     *
+     * Chi ha il solo permesso da tecnico non li vede: lo porterebbero su
+     * pagine dove non puo' entrare.
+     */
+    private function collegamentiGiornata(Request $request, string $qui = ''): array
+    {
+        if (!$this->utente($request)->canAccess('pn_noleggi')) {
+            return [];
+        }
+        $tutti = [
+            ['href' => '/noleggi',           'label' => "Disponibilita'"],
+            ['href' => '/noleggi/elenco',    'label' => 'Noleggi'],
+            ['href' => '/noleggi/macchine',  'label' => 'Mezzi'],
+            ['href' => '/noleggi/giornata',  'label' => 'Giornata'],
+            ['href' => '/noleggi/magazzino', 'label' => 'Magazzino'],
+        ];
+
+        // la pagina dove si sta non si linka a se stessa
+        return array_values(array_filter($tutti,
+            static fn(array $c): bool => $c['href'] !== $qui));
     }
 }

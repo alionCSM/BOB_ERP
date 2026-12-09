@@ -1,0 +1,76 @@
+{% extends 'layout/base.html.twig' %}
+
+{#
+  Il magazzino: dov'e' ogni cosa.
+
+  Pagina distinta dalla giornata, e non la stessa con un filtro. La
+  giornata risponde a "cosa si muove oggi" e ragiona per noleggio; qui la
+  domanda e' "dov'e' questa cosa", e si ragiona per oggetto. Due domande
+  diverse nella stessa schermata vogliono dire che chi arriva deve prima
+  capire quale sta guardando.
+
+  Attese dal controller:
+    elenco, conti, cerca, statoScelto, inventario, collegamenti.
+#}
+
+{% block head %}
+<link rel="stylesheet" href="/assets/css/views/poti/magazzino.css?v=1">
+{% endblock %}
+
+{% block content %}
+<div class="mg-page">
+
+    <div class="mg-testata">
+        <div class="mg-testata-alto">
+            <h1>Magazzino</h1>
+            {% if collegamenti %}
+                <nav class="mg-link">
+                    {% for c in collegamenti %}<a href="{{ c.href }}">{{ c.label }}</a>{% endfor %}
+                </nav>
+            {% endif %}
+        </div>
+
+        {# I conti filtrano: sono anche i tre bottoni per vedere un gruppo
+           solo. Un numero che si puo' toccare risparmia una fila di
+           filtri sotto, che direbbero le stesse tre parole. #}
+        <div class="mg-conti">
+            <a class="mg-conto{{ statoScelto == '' ? ' is-scelto' : '' }}"
+               href="/noleggi/magazzino{{ cerca ? '?q=' ~ cerca|url_encode : '' }}">
+                <b>{{ conti.totale }}</b><span>tutto</span>
+            </a>
+            <a class="mg-conto is-dentro{{ statoScelto == 'dentro' ? ' is-scelto' : '' }}"
+               href="/noleggi/magazzino?stato=dentro{{ cerca ? '&q=' ~ cerca|url_encode : '' }}">
+                <b>{{ conti.dentro }}</b><span>in magazzino</span>
+            </a>
+            <a class="mg-conto is-fuori{{ statoScelto == 'fuori' ? ' is-scelto' : '' }}"
+               href="/noleggi/magazzino?stato=fuori{{ cerca ? '&q=' ~ cerca|url_encode : '' }}">
+                <b>{{ conti.fuori }}</b><span>fuori</span>
+            </a>
+            {# Questo e' l'unico conto su cui c'e' qualcosa da fare: se
+               resta acceso per settimane vuol dire che dei mezzi non li
+               sta cercando nessuno. #}
+            <a class="mg-conto is-boh{{ statoScelto == 'sconosciuto' ? ' is-scelto' : '' }}{{ conti.sconosciuto ? ' is-acceso' : '' }}"
+               href="/noleggi/magazzino?stato=sconosciuto{{ cerca ? '&q=' ~ cerca|url_encode : '' }}">
+                <b>{{ conti.sconosciuto }}</b><span>non si sa</span>
+            </a>
+        </div>
+
+        <form method="GET" action="/noleggi/magazzino" class="mg-cerca">
+            {% if statoScelto %}<input type="hidden" name="stato" value="{{ statoScelto }}">{% endif %}
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input type="search" name="q" id="mg-cerca" value="{{ cerca }}"
+                   placeholder="Numero, matricola, tipo…" autocomplete="off"
+                   aria-label="Cerca in magazzino">
+        </form>
+    </div>
+
+    <div id="mg-corpo">
+        {% include 'poti/_magazzino_corpo.html.twig' %}
+    </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/assets/js/views/poti/magazzino.js?v=1"></script>
+{% endblock %}

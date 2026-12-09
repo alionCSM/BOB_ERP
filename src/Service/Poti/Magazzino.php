@@ -248,6 +248,147 @@ final class Magazzino
     }
 
     /**
+     * Tutto quello che sta (o dovrebbe stare) in magazzino, con lo stato.
+     *
+     * Macchine e attrezzature in un elenco solo: chi e' in piazzale non
+     * deve sapere che sono due tabelle. I mezzi dismessi restano fuori —
+     * non si cercano piu' — ma quelli in manutenzione no: sono li' e
+     * qualcuno li deve vedere.
+     *
+     * @param array{q?:string, stato?:string} $filtri
+     * @return array<int, array<string, mixed>>
+     */
+    public function elenco(int $companyId, array $filtri = [], ?string $data = null): array
+    {
+        $cose = array_merge(
+            $this->macchine($companyId),
+            $this->attrezzature($companyId)
+        );
+
+        $stati = $this->stato($companyId, array_map(
+            static fn(array $c): array => ['tipo' => $c['tipo_oggetto'], 'id' => $c['id']],
+            $cose
+        ), $data);
+
+        $q     = mb_strtolower(trim((string)($filtri['q'] ?? '')));
+        $voluto = (string)($filtri['stato'] ?? '');
+
+        $out = [];
+        foreach ($cose as $c) {
+            $s = $stati[$c['tipo_oggetto'] . ':' . (int)$c['id']];
+            $c += $s;
+
+            if ($voluto !== '' && $c['stato'] !== $voluto) {
+                continue;
+            }
+            if ($q !== '' && mb_strpos($c['cerca'], $q) === false) {
+                continue;
+            }
+            $out[] = $c;
+        }
+
+        // Prima quelli che non si sa dove siano: e' l'unico gruppo su cui
+        // c'e' qualcosa da fare. Poi i fuori, poi i dentro.
+        $ordine = [self::SCONOSCIUTO => 0, self::FUORI => 1, self::DENTRO => 2];
+        usort($out, static function (array $a, array $b) use ($ordine): int {
+            return [$ordine[$a['stato']], $a['gruppo'], $a['etichetta']]
+               <=> [$ordine[$b['stato']], $b['gruppo'], $b['etichetta']];
+        });
+
+        return $out;
+    }
+
+    /** Quante cose per stato, per i numeri in cima alla pagina. */
+    public function conti(array $elenco): array
+    {
+        $c = [self::DENTRO => 0, self::FUORI => 0, self::SCONOSCIUTO => 0];
+        foreach ($elenco as $r) {
+            $c[$r['stato']]++;
+        }
+        $c['totale'] = count($elenco);
+        return $c;
+    }
+
+    /**
+     * Il giorno zero e' passato?
+     *
+     * Serve a decidere se la pagina si apre in modo inventario. Basta un
+     * movimento qualsiasi: dal secondo in poi la pagina e' quella normale.
+     */
+    public function giaPartito(int $companyId): bool
+    {
+        $st = $this->conn->prepare(
+            'SELECT 1 FROM pn_movimenti WHERE group_company_id = :cid LIMIT 1'
+        );
+        $st->execute([':cid' => $companyId]);
+        return (bool)$st->fetchColumn();
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function macchine(int $companyId): array
+    {
+        $st = $this->conn->prepare("
+            SELECT id, numero, matricola, tipo, modello, stato AS stato_mezzo
+            FROM   pn_macchine
+            WHERE  group_company_id = :cid AND stato <> 'dismessa'
+        ");
+        $st->execute([':cid' => $companyId]);
+
+        $out = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            // Sull'adesivo c'e' il numero: e' quello che si legge in
+            // piazzale. La matricola e' il ripiego per chi non e' ancora
+            // etichettato.
+            $etichetta = (string)($r['numero'] !== '' && $r['numero'] !== null
+                ? $r['numero'] : $r['matricola']);
+
+            $out[] = [
+                'tipo_oggetto' => self::MACCHINA,
+                'id'           => (int)$r['id'],
+                'etichetta'    => $etichetta,
+                'gruppo'       => (string)$r['tipo'],
+                'sotto'        => trim((string)$r['tipo']
+                                  . ($r['modello'] ? ' · ' . $r['modello'] : '')),
+                'matricola'    => (string)$r['matricola'],
+                'manutenzione' => $r['stato_mezzo'] === 'manutenzione',
+                'cerca'        => mb_strtolower(trim(implode(' ', array_filter([
+                    $etichetta, $r['matricola'], $r['tipo'], $r['modello'],
+                ])))),
+            ];
+        }
+        return $out;
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function attrezzature(int $companyId): array
+    {
+        $st = $this->conn->prepare("
+            SELECT id, tipo, nome, codice, stato
+            FROM   pn_attrezzature
+            WHERE  group_company_id = :cid AND stato <> 'dismessa'
+        ");
+        $st->execute([':cid' => $companyId]);
+
+        $out = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $out[] = [
+                'tipo_oggetto' => self::ATTREZZATURA,
+                'id'           => (int)$r['id'],
+                'etichetta'    => (string)($r['codice'] !== '' && $r['codice'] !== null
+                                  ? $r['codice'] : $r['nome']),
+                'gruppo'       => (string)$r['tipo'],
+                'sotto'        => (string)$r['nome'],
+                'matricola'    => (string)($r['codice'] ?? ''),
+                'manutenzione' => $r['stato'] === 'manutenzione',
+                'cerca'        => mb_strtolower(trim(implode(' ', array_filter([
+                    $r['codice'], $r['nome'], $r['tipo'],
+                ])))),
+            ];
+        }
+        return $out;
+    }
+
+    /**
      * La storia di un oggetto, dal piu' recente.
      *
      * @return array<int, array<string, mixed>>
