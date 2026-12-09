@@ -865,6 +865,69 @@ final class MacchinaRepository
         ]);
     }
 
+    /**
+     * Segna in una volta tutte le macchine di un noleggio che in questa
+     * colonna devono ancora essere segnate.
+     *
+     * NON inverte, come fa segnaMomento sulla singola riga: tocca solo
+     * quelle ancora da fare. Invertire un gruppo vorrebbe dire che chi
+     * preme "tutte" dopo averne segnata una a mano se la ritrova annullata,
+     * e a quel punto il bottone diventa una trappola.
+     *
+     * La condizione della colonna e' la stessa di giornata(): se le due
+     * divergono, il bottone dice "tutte (3)" e ne segna due.
+     *
+     * @return int quante righe segnate
+     */
+    public function segnaGruppo(
+        int $companyId,
+        int $noleggioId,
+        string $campo,
+        string $blocco,
+        string $data,
+        ?int $userId
+    ): int {
+        if (!in_array($campo, ['consegnato', 'rientrato'], true)) {
+            return 0;
+        }
+        $quando = $campo . '_at';
+        $chi    = $campo . '_da';
+
+        // Un segnaposto non si puo' ripetere: le connessioni di BOB hanno
+        // EMULATE_PREPARES spento, e lo stesso nome usato due volte fa
+        // saltare la query.
+        $condizione = match ($blocco) {
+            'escono'    => 'r.data_inizio = :d1',
+            'rientrano' => 'r.data_fine   = :d1',
+            'ritardo'   => 'r.data_fine   < :d1 AND r.rientrato_at IS NULL',
+            default     => null,
+        };
+        if ($condizione === null) {
+            return 0;
+        }
+
+        $stmt = $this->conn->prepare("
+            UPDATE pn_noleggi_righe r
+            JOIN   pn_noleggi n ON n.id = r.noleggio_id
+            SET    r.{$chi}    = :uid,
+                   r.{$quando} = NOW()
+            WHERE  r.noleggio_id = :nid
+              AND  n.group_company_id = :cid
+              AND  n.eliminato_at IS NULL
+              AND  n.stato <> 'annullato'
+              AND  r.{$quando} IS NULL
+              AND  ({$condizione})
+        ");
+        $stmt->execute([
+            ':nid' => $noleggioId,
+            ':cid' => $companyId,
+            ':uid' => $userId,
+            ':d1'  => $data,
+        ]);
+
+        return $stmt->rowCount();
+    }
+
     /** Spunta o toglie la firma del contratto (e' del noleggio, non della riga). */
     public function segnaContrattoFirmato(int $companyId, int $noleggioId, bool $firmato): void
     {

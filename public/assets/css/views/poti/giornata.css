@@ -815,3 +815,149 @@
 }
 
 .gi-foto-carica:hover { background: #075985; }
+
+/* ── Gruppi per noleggio ─────────────────────────────────────────────────
+ *
+ * Dentro una colonna, le schede dello stesso noleggio stanno insieme sotto
+ * un'intestazione col cliente e il posto. Con trenta macchine sciolte non
+ * si capisce quali vanno sullo stesso camion, ed e' l'unica cosa che al
+ * magazzino serve davvero sapere.
+ *
+ * Il gruppo e' una cornice leggera e non un riquadro pesante: dentro una
+ * colonna gia' bordata, un secondo bordo marcato fa sembrare ogni scheda
+ * piu' lontana di quanto sia.
+ */
+.gi-gruppo {
+    margin: 0 0 10px;
+    border-left: 3px solid var(--gi-blu);
+    padding-left: 7px;
+}
+
+.gi-gruppo:last-child { margin-bottom: 0; }
+
+/* Finito: il bordo si spegne. Resta visibile — serve ancora sapere cosa e'
+   partito — ma smette di chiedere attenzione. */
+.gi-gruppo.is-completo {
+    border-left-color: var(--gi-grigio);
+    opacity: .72;
+}
+
+.gi-gruppo-testa {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 2px 7px;
+    padding: 2px 0 6px;
+}
+
+.gi-gruppo-cliente {
+    font-size: 12.5px;
+    font-weight: 800;
+    color: var(--gi-scuro);
+    line-height: 1.25;
+}
+
+.gi-gruppo-luogo {
+    font-size: 11.5px;
+    color: #64748b;
+}
+
+/* Il conto sta a destra e non si stringe: e' quello che si legge per
+   sapere se il gruppo e' a posto, e saltella se cambia larghezza. */
+.gi-gruppo-n {
+    margin-left: auto;
+    flex: none;
+    font-size: 11px;
+    font-weight: 700;
+    color: #475569;
+    font-variant-numeric: tabular-nums;
+    background: #fff;
+    border: 1px solid var(--gi-bordo);
+    border-radius: 999px;
+    padding: 1px 7px;
+}
+
+.gi-gruppo.is-completo .gi-gruppo-n {
+    color: var(--gi-verde);
+    border-color: #bbf7d0;
+    background: #f0fdf4;
+}
+
+/* "Tutte": sotto le schede del gruppo, non sopra. Sopra verrebbe premuto
+   prima di aver guardato cosa c'e' dentro. */
+.gi-gruppo-tutte { margin-top: 6px; }
+
+.gi-gruppo-tutte button {
+    width: 100%;
+    min-height: 38px;
+    border: 1px dashed var(--gi-blu);
+    border-radius: 9px;
+    background: #f0f9ff;
+    color: var(--gi-blu);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.gi-gruppo-tutte button:hover { background: #e0f2fe; }
+.gi-gruppo-tutte button:active { transform: translateY(1px); }
+
+/* ── Desktop e tablet ────────────────────────────────────────────────────
+ *
+ * Coi gruppi le colonne diventano lunghe: su uno schermo d'ufficio si
+ * scorre la pagina intera e le intestazioni delle colonne spariscono in
+ * cima, cosi' a meta' pagina non si sa piu' in quale colonna si sta.
+ * Restano attaccate.
+ */
+@media (min-width: 701px) {
+    /* overflow: hidden sulla colonna rende la colonna stessa un
+       contenitore di scorrimento, e lo sticky dei figli si ferma li
+       dentro: l'intestazione resta in cima a una colonna che non
+       scorre, cioe' non si vede mai. clip taglia agli angoli senza
+       creare il contenitore. */
+    .gi-col { overflow: clip; }
+
+    .gi-col-testa {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+    }
+
+    /* Anche l'intestazione del gruppo resta, sotto quella della colonna:
+       scorrendo otto macchine dello stesso cliente si deve continuare a
+       vedere di chi sono. */
+    .gi-gruppo-testa {
+        position: sticky;
+        top: 37px;
+        z-index: 1;
+        background: var(--gi-fondo);
+    }
+}
+
+/* Sopra i 1500px le quattro colonne diventano larghe e le schede si
+   allungano a vuoto: si tiene la board centrata invece di stirarla. */
+@media (min-width: 1500px) {
+    .gi-board {
+        max-width: 1560px;
+        margin-inline: auto;
+    }
+}
+
+/* Sul telefono le colonne si scorrono di lato una per volta: niente
+   sticky, si muoverebbe insieme a tutto il resto. */
+@media (max-width: 700px) {
+    .gi-gruppo { padding-left: 6px; }
+}
+
+/* Dentro un gruppo il cliente e il posto stanno nell'intestazione: sulle
+ * schede sono la stessa parola ripetuta otto volte, e ogni riga ripetuta e'
+ * una riga in meno di quelle che cambiano. Restano nella stringa di
+ * ricerca, quindi cercare "Pagnacco" continua a trovarle.
+ */
+.gi-gruppo .gi-card .gi-cliente,
+.gi-gruppo .gi-card .gi-luogo { display: none; }
+
+/* Senza il cliente la scheda si accorcia: il tipo di mezzo diventa la
+   seconda riga e puo' portare un po' piu' di respiro. */
+.gi-gruppo .gi-card .gi-sotto { margin-bottom: 2px; }

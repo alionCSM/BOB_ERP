@@ -43,7 +43,45 @@
             </header>
 
             <div class="gi-col-corpo">
-                {% for s in b.schede %}{{ g.scheda(s, data, azione, csrfToken, azioneFoto) }}{% endfor %}
+                {# Raggruppate per noleggio dove serve (mezzi di
+                   sollevamento), sciolte dove un gruppo avrebbe una scheda
+                   sola (autocarrate). Il magazzino carica un camion per
+                   cliente: in una colonna di trenta schede sciolte non si
+                   capisce quali vanno sullo stesso viaggio. #}
+                {% if b.gruppi %}
+                    {% for gr in b.gruppi %}
+                        <section class="gi-gruppo{{ gr.mancano == 0 ? ' is-completo' : '' }}"
+                                 data-gi-gruppo="{{ gr.noleggioId }}">
+                            <header class="gi-gruppo-testa">
+                                <span class="gi-gruppo-cliente">{{ gr.cliente ?: 'Senza cliente' }}</span>
+                                {% if gr.luogo %}<span class="gi-gruppo-luogo">{{ gr.luogo }}</span>{% endif %}
+                                <span class="gi-gruppo-n">{{ gr.fatte }}/{{ gr.quante }}</span>
+                            </header>
+
+                            {% for s in gr.schede %}{{ g.scheda(s, data, azione, csrfToken, azioneFoto) }}{% endfor %}
+
+                            {# Il bottone c'e' solo se resta davvero piu' di
+                               una cosa da fare: uno che non fa niente
+                               insegna che i bottoni non fanno niente. #}
+                            {% if gr.tutte %}
+                                <form method="POST" action="{{ azione }}" class="gi-form gi-gruppo-tutte">
+                                    <input type="hidden" name="_csrf" value="{{ csrfToken }}">
+                                    <input type="hidden" name="data" value="{{ data }}">
+                                    <input type="hidden" name="cosa" value="{{ gr.azione }}">
+                                    <input type="hidden" name="gruppo" value="1">
+                                    <input type="hidden" name="blocco" value="{{ chiave }}">
+                                    <input type="hidden" name="noleggio_id" value="{{ gr.noleggioId }}">
+                                    <button>
+                                        {{ gr.azione == 'consegnato' ? 'Segna uscita' : 'Segna rientro' }}
+                                        · tutte ({{ gr.mancano }})
+                                    </button>
+                                </form>
+                            {% endif %}
+                        </section>
+                    {% endfor %}
+                {% else %}
+                    {% for s in b.schede %}{{ g.scheda(s, data, azione, csrfToken, azioneFoto) }}{% endfor %}
+                {% endif %}
 
                 {% if b.schede|length == 0 %}
                     <p class="gi-col-niente">—</p>

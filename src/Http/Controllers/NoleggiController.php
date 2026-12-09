@@ -649,7 +649,11 @@ final class NoleggiController
         $righe   = $repo->giornata($cid, $data);
         $foto    = (new \App\Service\Poti\Foto($this->conn))
                        ->perEntita($cid, 'riga', Giornata::idRighe($righe));
-        $blocchi = Giornata::blocchi($righe, Giornata::MACCHINA, $foto);
+        // Raggruppate per noleggio: un noleggio porta dieci macchine
+        // allo stesso cantiere e il magazzino carica un camion per
+        // cliente. Le autocarrate no: li' una prenotazione e' un mezzo
+        // solo, e ogni gruppo avrebbe una scheda sola.
+        $blocchi = Giornata::blocchi($righe, Giornata::MACCHINA, $foto, true);
 
         $collegamenti = [];
         if ($user->canAccess('pn_noleggi')) {
@@ -711,6 +715,16 @@ final class NoleggiController
         if ($prima) {
             if ($cosa === 'firma') {
                 $repo->segnaContrattoFirmato($cid, $noleggioId, empty($prima['contratto_firmato']));
+            } elseif (!empty($_POST['gruppo']) && in_array($cosa, ['consegnato', 'rientrato'], true)) {
+                // Tutte le macchine del noleggio ancora da segnare in questa
+                // colonna. Il carburante qui non si chiede: e' di ogni
+                // singola macchina, e chiederlo una volta per otto vorrebbe
+                // dire scrivere lo stesso numero sbagliato otto volte.
+                $repo->segnaGruppo(
+                    $cid, $noleggioId, $cosa,
+                    (string)($_POST['blocco'] ?? ''), $data,
+                    (int)$this->utente($request)->id
+                );
             } elseif ($rigaId && in_array($cosa, ['consegnato', 'rientrato'], true)) {
                 $repo->segnaMomento(
                     $cid, $rigaId, $cosa, (int)$this->utente($request)->id,

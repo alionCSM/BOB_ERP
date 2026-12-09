@@ -62,7 +62,17 @@ final class Giornata
      *        Tutte le foto della giornata, per id di riga. Arrivano da fuori
      *        gia' pronte: e' l'unico modo di leggerle in una query sola.
      */
-    public static function blocchi(array $giornata, string $tipo, array $foto = []): array
+    /**
+     * @param bool $raggruppa  Raggruppa le schede per noleggio dentro ogni
+     *        colonna. Serve ai mezzi di sollevamento, dove un noleggio
+     *        porta dieci macchine allo stesso cantiere e una colonna di
+     *        trenta schede sciolte non si gestisce: il magazzino carica un
+     *        camion per cliente, non una macchina per volta. Le autocarrate
+     *        non lo usano — li' una prenotazione e' un mezzo solo, e ogni
+     *        gruppo avrebbe una scheda sola.
+     */
+    public static function blocchi(array $giornata, string $tipo, array $foto = [],
+                                   bool $raggruppa = false): array
     {
         $definizione = [
             'ritardo'   => 'In ritardo',
@@ -79,9 +89,72 @@ final class Giornata
                     $riga, $chiave, $tipo, $foto[(int)($riga['id'] ?? 0)] ?? []
                 );
             }
-            $out[$chiave] = ['etichetta' => $etichetta, 'schede' => $schede];
+            $out[$chiave] = [
+                'etichetta' => $etichetta,
+                'schede'    => $schede,
+                'gruppi'    => $raggruppa ? self::gruppi($schede) : null,
+            ];
         }
         return $out;
+    }
+
+    /**
+     * Le schede di una colonna, raggruppate per noleggio.
+     *
+     * Il gruppo porta il bottone "tutte": quando un camion parte con otto
+     * macchine per lo stesso cantiere, segnarle una per una e' otto volte
+     * la stessa operazione, e alla sesta qualcuno smette.
+     *
+     * Il bottone compare solo se nel gruppo c'e' davvero qualcosa da fare.
+     * Un bottone che non fa niente insegna che i bottoni non fanno niente.
+     *
+     * @param array<int, array<string,mixed>> $schede
+     * @return array<int, array<string,mixed>>
+     */
+    private static function gruppi(array $schede): array
+    {
+        $gruppi = [];
+        foreach ($schede as $s) {
+            // Senza noleggio (non dovrebbe capitare sui mezzi, ma un dato
+            // storto non deve far sparire una scheda dalla pagina) finisce
+            // in un gruppo suo, con la chiave 0.
+            $id = (int)($s['campi']['noleggio_id'] ?? 0);
+
+            if (!isset($gruppi[$id])) {
+                $gruppi[$id] = [
+                    'noleggioId' => $id,
+                    'cliente'    => (string)$s['cliente'],
+                    'luogo'      => (string)$s['luogo'],
+                    'contratto'  => (string)$s['contratto'],
+                    'firmato'    => (bool)$s['firmato'],
+                    'pagata'     => (bool)$s['pagata'],
+                    'schede'     => [],
+                    'fatte'      => 0,
+                    'azione'     => null,
+                ];
+            }
+            $gruppi[$id]['schede'][] = $s;
+            $gruppi[$id]['fatte']   += $s['fatta'] ? 1 : 0;
+            $gruppi[$id]['azione']  ??= $s['azione'];
+        }
+
+        foreach ($gruppi as &$g) {
+            $g['quante']  = count($g['schede']);
+            $g['mancano'] = $g['quante'] - $g['fatte'];
+            // "tutte" ha senso da due in su, e solo se ne resta da fare piu'
+            // di una: con una sola il bottone della scheda e' piu' vicino.
+            $g['tutte'] = $g['azione'] !== null && $g['quante'] > 1 && $g['mancano'] > 1;
+        }
+        unset($g);
+
+        // I gruppi incompleti in cima: e' da quelli che dipende se il
+        // camion parte. Poi in ordine di cliente, per ritrovarli.
+        uasort($gruppi, static function (array $a, array $b): int {
+            return [$a['mancano'] === 0, $a['cliente']]
+               <=> [$b['mancano'] === 0, $b['cliente']];
+        });
+
+        return array_values($gruppi);
     }
 
     /**
