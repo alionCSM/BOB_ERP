@@ -118,6 +118,8 @@ namespace MiniPhinx {
         private array $cambi     = [];
         private array $rimozioni = [];
 
+        private ?string $rinomina = null;
+
         public function __construct(private \PDO $pdo, private string $nome, private array $opzioni = []) {}
 
         public function addColumn(string $nome, string $tipo, array $o = []): self
@@ -208,7 +210,24 @@ namespace MiniPhinx {
                     . ($o['name'] ?? ('idx_' . implode('_', $cols))) . '` (`'
                     . implode('`, `', $cols) . '`)');
             }
+            if ($this->rinomina !== null) {
+                $this->pdo->exec("RENAME TABLE `{$this->nome}` TO `{$this->rinomina}`");
+                $this->nome = $this->rinomina;
+                $this->rinomina = null;
+            }
             $this->colonne = $this->cambi = $this->rimozioni = $this->indici = [];
+        }
+
+        /**
+         * Rinominare la tabella. Phinx accumula e applica su update():
+         * qui si fa lo stesso, se no il nome cambierebbe prima delle
+         * colonne aggiunte nella stessa catena e quelle finirebbero su una
+         * tabella che non c'e' piu'.
+         */
+        public function rename(string $nuovo): self
+        {
+            $this->rinomina = $nuovo;
+            return $this;
         }
 
         public function drop(): self
