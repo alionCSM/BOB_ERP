@@ -265,7 +265,13 @@ if ($uri === '/noleggi' || str_starts_with($uri, '/noleggi/')) {
            ->get('/noleggi/magazzino',            [NoleggiController::class, 'magazzino'])
            ->post('/noleggi/magazzino/movimento',  [NoleggiController::class, 'movimento'])
            ->post('/noleggi/magazzino/inventario', [NoleggiController::class, 'inventario'])
-           ->get('/noleggi/magazzino/storia',      [NoleggiController::class, 'storia']);
+           ->get('/noleggi/magazzino/storia',      [NoleggiController::class, 'storia'])
+           // il libro dei viaggi: i due camion, i vettori esterni
+           ->get('/noleggi/trasporti',          [NoleggiController::class, 'trasporti'])
+           ->post('/noleggi/trasporti/salva',    [NoleggiController::class, 'salvaTrasporto'])
+           ->post('/noleggi/trasporti/segna',    [NoleggiController::class, 'segnaTrasporto'])
+           ->post('/noleggi/trasporti/annulla',  [NoleggiController::class, 'annullaTrasporto'])
+           ->post('/noleggi/trasporti/camion',   [NoleggiController::class, 'salvaCamion']);
 
     $router->dispatch($request, $container);
 }

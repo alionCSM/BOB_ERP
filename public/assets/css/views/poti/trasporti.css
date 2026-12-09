@@ -1,0 +1,548 @@
+/*
+ * Poti — il libro dei trasporti. Prefisso tr-.
+ *
+ * Due elenchi: quello che manca in cima, i viaggi sotto. L'ordine non e'
+ * estetico — un libro che mostra solo i viaggi gia' programmati sembra
+ * sempre in ordine, e la lista che dice se si e' in pari e' l'altra.
+ *
+ * Una settimana per volta: il mese non entra e il giorno non basta,
+ * perche' un trasporto si programma con due o tre giorni davanti.
+ */
+
+/* Il velo della finestra viene appeso a <body>, non dentro .tr-page:
+   senza la seconda riga l'attributo hidden sulle righe del modulo non
+   nasconde niente, perche' display:flex di .tr-form-riga batte la
+   regola del browser. Si vedevano i campi del vettore esterno su un
+   viaggio fatto col nostro camion. */
+.tr-page [hidden],
+.tr-velo [hidden] { display: none !important; }
+
+/* I token stanno anche sul velo della finestra: quella viene appesa a
+   <body>, fuori da .tr-page, e senza i token qui dentro ogni var()
+   resta irrisolta. Il bordo diventava nessuno e il bottone di salvataggio
+   testo bianco su niente. */
+.tr-page,
+.tr-velo {
+    --tr-scuro:  #0f2942;
+    --tr-blu:    #0369a1;
+    --tr-verde:  #15803d;
+    --tr-rosso:  #b91c1c;
+    --tr-ambra:  #b45309;
+    --tr-bordo:  #dbe3ec;
+    --tr-fondo:  #f4f7fb;
+
+    padding: 14px;
+    color: var(--tr-scuro);
+    font-size: 13.5px;
+}
+
+/* ── Testata ─────────────────────────────────────────────────────────── */
+.tr-testata { margin-bottom: 12px; }
+
+.tr-testata-alto {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin-bottom: 10px;
+}
+
+.tr-testata-alto h1 { margin: 0; font-size: 19px; font-weight: 800; }
+
+.tr-link { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+
+.tr-link a {
+    font-size: 12.5px;
+    color: var(--tr-blu);
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.tr-link a:hover { text-decoration: underline; }
+
+.tr-testata-basso {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 9px;
+}
+
+.tr-settimana {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    background: #fff;
+    border: 1px solid var(--tr-bordo);
+    border-radius: 10px;
+    padding: 3px 5px;
+}
+
+.tr-freccia {
+    width: 30px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    color: var(--tr-scuro);
+    text-decoration: none;
+    font-size: 18px;
+    line-height: 1;
+}
+
+.tr-freccia:hover { background: var(--tr-fondo); }
+
+.tr-periodo {
+    padding: 0 9px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.tr-torna {
+    margin-left: 4px;
+    font-size: 12px;
+    color: var(--tr-blu);
+    text-decoration: none;
+    font-weight: 600;
+    padding: 0 6px;
+}
+
+.tr-nuovo {
+    margin-left: auto;
+    min-height: 38px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 9px;
+    background: var(--tr-blu);
+    color: #fff;
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+/* ── Da programmare ──────────────────────────────────────────────────── */
+.tr-manca {
+    border: 1px solid #fde68a;
+    background: #fffbeb;
+    border-radius: 11px;
+    margin-bottom: 14px;
+    overflow: clip;
+}
+
+.tr-manca-testa {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 13px;
+    border-bottom: 1px solid #fde68a;
+}
+
+.tr-manca-testa h2 { margin: 0; font-size: 14px; font-weight: 800; color: #92400e; }
+
+.tr-manca-n {
+    font-size: 12px;
+    font-weight: 800;
+    color: #92400e;
+    background: #fef3c7;
+    border-radius: 999px;
+    padding: 1px 8px;
+    font-variant-numeric: tabular-nums;
+}
+
+.tr-manca-crea {
+    margin-left: auto;
+    min-height: 34px;
+    padding: 0 13px;
+    border: 1px solid #d97706;
+    border-radius: 8px;
+    background: #fff;
+    color: #92400e;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.tr-manca-crea:disabled { opacity: .5; cursor: default; }
+
+.tr-manca-righe { max-height: 320px; overflow: auto; }
+
+.tr-manca-riga {
+    display: grid;
+    grid-template-columns: auto 72px 52px minmax(0, 1fr) minmax(0, 1.6fr);
+    align-items: center;
+    gap: 9px;
+    padding: 7px 13px;
+    border-bottom: 1px solid #fef3c7;
+    cursor: pointer;
+    background: #fff;
+}
+
+.tr-manca-riga:last-child { border-bottom: 0; }
+.tr-manca-riga:has(input:checked) { background: #f0f9ff; }
+
+.tr-manca-riga input { width: 17px; height: 17px; accent-color: var(--tr-blu); cursor: pointer; }
+
+.tr-manca-verso {
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+}
+
+.tr-manca-riga.is-consegna .tr-manca-verso { color: var(--tr-blu); }
+.tr-manca-riga.is-ritiro   .tr-manca-verso { color: var(--tr-verde); }
+
+.tr-manca-quando { font-variant-numeric: tabular-nums; color: #475569; font-size: 12.5px; }
+.tr-manca-mezzo  { font-weight: 800; font-variant-numeric: tabular-nums; }
+
+.tr-manca-cliente {
+    color: #475569;
+    font-size: 12.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ── I giorni ────────────────────────────────────────────────────────── */
+.tr-giorno { margin-bottom: 12px; }
+
+.tr-giorno-testa {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    padding: 0 2px 6px;
+}
+
+.tr-giorno-testa b { font-size: 13px; font-weight: 800; text-transform: capitalize; }
+.tr-giorno-testa span { font-size: 12.5px; color: #64748b; font-variant-numeric: tabular-nums; }
+
+.tr-giorno-testa i {
+    font-style: normal;
+    font-size: 10.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    color: #fff;
+    background: var(--tr-blu);
+    border-radius: 999px;
+    padding: 1px 7px;
+}
+
+.tr-giorno-testa em {
+    margin-left: auto;
+    font-style: normal;
+    font-size: 11.5px;
+    color: #94a3b8;
+    font-variant-numeric: tabular-nums;
+}
+
+/* ── Un viaggio ──────────────────────────────────────────────────────── */
+.tr-viaggio {
+    display: grid;
+    grid-template-columns: minmax(170px, .9fr) minmax(0, 1.6fr) minmax(0, .8fr) auto;
+    align-items: center;
+    gap: 11px;
+    padding: 10px 13px;
+    background: #fff;
+    border: 1px solid var(--tr-bordo);
+    border-left: 3px solid var(--tr-bordo);
+    border-radius: 10px;
+    margin-bottom: 7px;
+}
+
+.tr-viaggio.is-programmato { border-left-color: #94a3b8; }
+.tr-viaggio.is-in_corso    { border-left-color: var(--tr-ambra); }
+.tr-viaggio.is-fatto       { border-left-color: var(--tr-verde); }
+
+/* Completato: resta leggibile ma smette di chiedere attenzione. */
+.tr-viaggio.is-fatto { opacity: .78; }
+
+.tr-viaggio-chi { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+
+.tr-ora {
+    font-size: 11.5px;
+    font-weight: 800;
+    color: var(--tr-blu);
+    font-variant-numeric: tabular-nums;
+}
+
+.tr-mezzo {
+    font-weight: 800;
+    font-size: 13.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tr-autista { font-size: 11.5px; color: #64748b; }
+
+/* Il carico: una pastiglia per mezzo, con la freccia del verso. La
+   freccia e' l'unica cosa che distingue una consegna da un ritiro, e si
+   legge prima della parola. */
+.tr-viaggio-carico { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+
+.tr-pezzo {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    font-size: 11.5px;
+    border: 1px solid var(--tr-bordo);
+    border-radius: 999px;
+    padding: 2px 9px;
+    background: var(--tr-fondo);
+    max-width: 100%;
+}
+
+.tr-pezzo i { font-style: normal; font-weight: 800; }
+.tr-pezzo.is-consegna i { color: var(--tr-blu); }
+.tr-pezzo.is-ritiro   i { color: var(--tr-verde); }
+
+.tr-pezzo em {
+    font-style: normal;
+    color: #64748b;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tr-viaggio-stato { display: flex; flex-direction: column; gap: 1px; }
+
+.tr-quando { font-size: 11.5px; color: #475569; font-variant-numeric: tabular-nums; }
+
+.tr-viaggio-fai { display: flex; align-items: center; gap: 6px; }
+
+.tr-btn {
+    min-width: 96px;
+    min-height: 38px;
+    border: 0;
+    border-radius: 9px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    color: #fff;
+    cursor: pointer;
+    padding: 0 14px;
+}
+
+.tr-btn.is-parte  { background: var(--tr-ambra); }
+.tr-btn.is-arriva { background: var(--tr-verde); }
+.tr-btn:active { transform: translateY(1px); }
+
+.tr-fatto { font-size: 12.5px; font-weight: 700; color: var(--tr-verde); }
+
+.tr-niente {
+    margin: 0 0 14px;
+    padding: 24px 12px;
+    text-align: center;
+    color: #94a3b8;
+    background: #fff;
+    border: 1px solid var(--tr-bordo);
+    border-radius: 11px;
+}
+
+/* ── I camion ────────────────────────────────────────────────────────── */
+.tr-camion {
+    margin-top: 16px;
+    border: 1px solid var(--tr-bordo);
+    border-radius: 11px;
+    background: #fff;
+    overflow: clip;
+}
+
+.tr-camion > summary {
+    padding: 11px 14px;
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 13px;
+}
+
+.tr-camion-corpo { border-top: 1px solid var(--tr-bordo); }
+
+.tr-camion-riga {
+    display: grid;
+    grid-template-columns: 130px minmax(0, 1fr) 120px auto auto;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 14px;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.tr-camion-riga:last-child { border-bottom: 0; }
+.tr-camion-riga.is-nuovo { background: var(--tr-fondo); }
+
+.tr-camion-riga input[type="text"],
+.tr-camion-riga input[type="number"] {
+    min-height: 34px;
+    border: 1px solid var(--tr-bordo);
+    border-radius: 8px;
+    padding: 0 9px;
+    font: inherit;
+    font-size: 13px;
+    min-width: 0;
+}
+
+.tr-camion-attivo { display: flex; align-items: center; gap: 6px; font-size: 12.5px; white-space: nowrap; }
+.tr-camion-attivo input { width: 16px; height: 16px; accent-color: var(--tr-verde); }
+
+.tr-camion-riga button {
+    min-height: 34px;
+    padding: 0 13px;
+    border: 1px solid var(--tr-bordo);
+    border-radius: 8px;
+    background: #fff;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+/* ── Il modulo del viaggio ───────────────────────────────────────────── */
+.tr-velo {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 41, 66, .45);
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 24px 16px;
+    overflow: auto;
+    z-index: 60;
+}
+
+.tr-form {
+    background: #fff;
+    border-radius: 13px;
+    width: min(620px, 100%);
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.tr-form-riga { display: flex; flex-wrap: wrap; gap: 10px; }
+
+.tr-form label { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 130px; }
+
+.tr-form label > span {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #475569;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+}
+
+.tr-form input, .tr-form select, .tr-form textarea {
+    min-height: 38px;
+    border: 1px solid var(--tr-bordo);
+    border-radius: 9px;
+    padding: 7px 10px;
+    font: inherit;
+    font-size: 13.5px;
+    min-width: 0;
+}
+
+.tr-form textarea { min-height: 54px; resize: vertical; }
+
+.tr-form-carico {
+    border: 1px solid var(--tr-bordo);
+    border-radius: 10px;
+    padding: 11px 12px;
+    background: var(--tr-fondo);
+}
+
+.tr-form-et {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #475569;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+}
+
+.tr-form-aiuto { margin: 4px 0 8px; font-size: 12px; color: #64748b; }
+
+.tr-form-voci { display: flex; flex-direction: column; gap: 4px; max-height: 190px; overflow: auto; }
+
+.tr-form-voce {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #fff;
+    border: 1px solid var(--tr-bordo);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12.5px;
+}
+
+.tr-form-voce b { font-weight: 800; }
+
+.tr-form-voce-via {
+    margin-left: auto;
+    border: 0;
+    background: none;
+    color: #94a3b8;
+    font-size: 17px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 3px;
+}
+
+.tr-form-vuoto { font-size: 12.5px; color: #94a3b8; }
+
+.tr-form-azioni { display: flex; align-items: center; gap: 9px; }
+
+.tr-form-errore { font-size: 12.5px; color: var(--tr-rosso); flex: 1; }
+
+.tr-annulla, .tr-salva {
+    min-height: 38px;
+    padding: 0 16px;
+    border-radius: 9px;
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.tr-annulla { border: 1px solid var(--tr-bordo); background: #fff; }
+.tr-salva { border: 0; background: var(--tr-blu); color: #fff; }
+
+/* ── Tablet e telefono ───────────────────────────────────────────────── */
+@media (max-width: 980px) {
+    .tr-viaggio {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "chi    fai"
+            "carico fai"
+            "stato  fai";
+        row-gap: 5px;
+    }
+
+    .tr-viaggio-chi    { grid-area: chi; }
+    .tr-viaggio-carico { grid-area: carico; }
+    .tr-viaggio-stato  { grid-area: stato; flex-direction: row; gap: 10px; }
+    .tr-viaggio-fai    { grid-area: fai; }
+
+    /* Le righe da programmare perdono la colonna del cliente a destra e
+       la mettono sotto: in cinque colonne strette il nome si taglierebbe
+       proprio dove serve. */
+    .tr-manca-riga {
+        grid-template-columns: auto 78px minmax(0, 1fr);
+        grid-template-areas:
+            "spunta verso   mezzo"
+            "spunta quando  cliente";
+        row-gap: 1px;
+    }
+
+    .tr-manca-riga input    { grid-area: spunta; }
+    .tr-manca-verso         { grid-area: verso; }
+    .tr-manca-quando        { grid-area: quando; }
+    .tr-manca-mezzo         { grid-area: mezzo; }
+    .tr-manca-cliente       { grid-area: cliente; }
+
+    .tr-camion-riga { grid-template-columns: 120px minmax(0, 1fr); }
+}
+
+@media (max-width: 560px) {
+    .tr-page { padding: 10px; }
+    .tr-nuovo { margin-left: 0; width: 100%; }
+    .tr-btn { min-width: 84px; padding: 0 10px; }
+}

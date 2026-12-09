@@ -14,9 +14,15 @@
  * significherebbe vederne cambiare una a ogni ritocco dell'altra.
  */
 
-.mg-page [hidden] { display: none !important; }
+.mg-page [hidden],
+.mg-velo [hidden] { display: none !important; }
 
-.mg-page {
+/* I token stanno anche sul velo della finestra: quella viene appesa a
+   <body>, fuori da .mg-page, e senza i token qui dentro ogni var()
+   resta irrisolta. Il bordo diventava nessuno e il bottone di salvataggio
+   testo bianco su niente. */
+.mg-page,
+.mg-velo {
     --mg-scuro:  #0f2942;
     --mg-blu:    #0369a1;
     --mg-verde:  #15803d;

@@ -1002,10 +1002,170 @@ final class NoleggiController
             ['href' => '/noleggi/macchine',  'label' => 'Mezzi'],
             ['href' => '/noleggi/giornata',  'label' => 'Giornata'],
             ['href' => '/noleggi/magazzino', 'label' => 'Magazzino'],
+            ['href' => '/noleggi/trasporti', 'label' => 'Trasporti'],
         ];
 
         // la pagina dove si sta non si linka a se stessa
         return array_values(array_filter($tutti,
             static fn(array $c): bool => $c['href'] !== $qui));
+    }
+
+    // ── GET /noleggi/trasporti — il libro dei viaggi ────────────────────────
+
+    /**
+     * I viaggi di una settimana, piu' quello che manca ancora.
+     *
+     * Le due cose stanno sulla stessa pagina di proposito: un libro dei
+     * trasporti che mostra solo i viaggi programmati sembra sempre in
+     * ordine. Quello che dice se l'ufficio e' in pari e' l'altra lista —
+     * le macchine che devono partire o tornare e non hanno un camion.
+     */
+    public function trasporti(Request $request): void
+    {
+        $this->assertGiornata($request);
+        $cid = $this->companyId();
+        $srv = new \App\Service\Poti\Trasporti($this->conn);
+
+        $dal = VistaImpegni::data($_GET['dal'] ?? '', date('Y-m-d'));
+        $al  = VistaImpegni::data($_GET['al'] ?? '', date('Y-m-d', strtotime($dal . ' +6 days')));
+        if ($al < $dal) {
+            $al = $dal;
+        }
+
+        $viaggi = $srv->elenco($cid, $dal, $al);
+
+        // Per giorno: un elenco piatto di una settimana non si legge, e la
+        // domanda e' sempre "cosa gira domani".
+        $perGiorno = [];
+        foreach ($viaggi as $v) {
+            $perGiorno[(string)$v['data']][] = $v;
+        }
+
+        $vista = [
+            'titolo'       => 'Trasporti',
+            'dal'          => $dal,
+            'al'           => $al,
+            'settimanaPrima' => date('Y-m-d', strtotime($dal . ' -7 days')),
+            'settimanaDopo'  => date('Y-m-d', strtotime($dal . ' +7 days')),
+            'oggi'         => date('Y-m-d'),
+            'perGiorno'    => $perGiorno,
+            'quanti'       => count($viaggi),
+            'daProgrammare'=> $srv->daProgrammare($cid, $dal, $al),
+            'camion'       => $srv->camion($cid, false),
+            'autisti'      => $srv->autisti($cid),
+            'collegamenti' => $this->collegamentiGiornata($request, '/noleggi/trasporti'),
+        ];
+
+        if (isset($_GET['frammento'])) {
+            Response::view('poti/_trasporti_corpo.html.twig', $request, $vista);
+        }
+        Response::view('poti/trasporti.html.twig', $request, $vista);
+    }
+
+    // ── POST /noleggi/trasporti/salva ───────────────────────────────────────
+
+    public function salvaTrasporto(Request $request): void
+    {
+        $this->assertAccess($request);   // programmare e' lavoro d'ufficio
+        $cid = $this->companyId();
+
+        // Le righe arrivano come "verso:riga_id" o "verso:tipo:id": una
+        // casella spuntata nell'elenco di cosa manca.
+        $righe = [];
+        foreach ((array)($_POST['carico'] ?? []) as $voce) {
+            $p = explode(':', (string)$voce);
+            if (count($p) === 2) {
+                $righe[] = ['verso' => $p[0], 'noleggio_riga_id' => (int)$p[1]];
+            } elseif (count($p) === 3) {
+                $righe[] = ['verso' => $p[0], 'oggetto_tipo' => $p[1], 'oggetto_id' => (int)$p[2]];
+            }
+        }
+
+        try {
+            $id = (new \App\Service\Poti\Trasporti($this->conn))->salva($cid, [
+                'id'                => (int)($_POST['id'] ?? 0),
+                'data'              => (string)($_POST['data'] ?? ''),
+                'ora'               => (string)($_POST['ora'] ?? ''),
+                'tipo'              => (string)($_POST['tipo'] ?? 'nostro'),
+                'camion_id'         => $_POST['camion_id'] ?? null,
+                'autista_user_id'   => $_POST['autista_user_id'] ?? null,
+                'vettore'           => $_POST['vettore'] ?? null,
+                'contratto_vettore' => $_POST['contratto_vettore'] ?? null,
+                'costo'             => $_POST['costo'] ?? '',
+                'note'              => $_POST['note'] ?? null,
+            ], $righe, (int)$this->utente($request)->id);
+        } catch (\Throwable $e) {
+            if ($request->isAjax()) {
+                Response::json(['ok' => false, 'messaggio' => $e->getMessage()], 422);
+            }
+            Response::redirect('/noleggi/trasporti');
+        }
+
+        if ($request->isAjax()) {
+            Response::json(['ok' => true, 'id' => $id]);
+        }
+        Response::redirect('/noleggi/trasporti?dal=' . urlencode((string)$_POST['data']));
+    }
+
+    // ── POST /noleggi/trasporti/segna ───────────────────────────────────────
+
+    /** Il viaggio parte o arriva. Lo puo' fare anche il magazzino. */
+    public function segnaTrasporto(Request $request): void
+    {
+        $this->assertGiornata($request);
+
+        $ok = (new \App\Service\Poti\Trasporti($this->conn))->segna(
+            $this->companyId(),
+            (int)($_POST['id'] ?? 0),
+            (string)($_POST['cosa'] ?? ''),
+            (int)$this->utente($request)->id
+        );
+
+        if ($request->isAjax()) {
+            Response::json(['ok' => $ok]);
+        }
+        Response::redirect('/noleggi/trasporti');
+    }
+
+    // ── POST /noleggi/trasporti/annulla ─────────────────────────────────────
+
+    public function annullaTrasporto(Request $request): void
+    {
+        $this->assertAccess($request);
+
+        $ok = (new \App\Service\Poti\Trasporti($this->conn))
+                  ->annulla($this->companyId(), (int)($_POST['id'] ?? 0));
+
+        if ($request->isAjax()) {
+            Response::json(['ok' => $ok]);
+        }
+        Response::redirect('/noleggi/trasporti');
+    }
+
+    // ── POST /noleggi/trasporti/camion ──────────────────────────────────────
+
+    public function salvaCamion(Request $request): void
+    {
+        $this->assertAccess($request);
+
+        try {
+            (new \App\Service\Poti\Trasporti($this->conn))->salvaCamion($this->companyId(), [
+                'id'         => (int)($_POST['id'] ?? 0),
+                'targa'      => (string)($_POST['targa'] ?? ''),
+                'nome'       => (string)($_POST['nome'] ?? ''),
+                'portata_kg' => (string)($_POST['portata_kg'] ?? ''),
+                'note'       => (string)($_POST['note'] ?? ''),
+                'attivo'     => !empty($_POST['attivo']),
+            ]);
+        } catch (\Throwable $e) {
+            if ($request->isAjax()) {
+                Response::json(['ok' => false, 'messaggio' => $e->getMessage()], 422);
+            }
+        }
+
+        if ($request->isAjax()) {
+            Response::json(['ok' => true]);
+        }
+        Response::redirect('/noleggi/trasporti');
     }
 }
