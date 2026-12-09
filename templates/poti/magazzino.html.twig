@@ -36,7 +36,7 @@
         <div class="mg-conti">
             <a class="mg-conto{{ statoScelto == '' ? ' is-scelto' : '' }}"
                href="/noleggi/magazzino{{ cerca ? '?q=' ~ cerca|url_encode : '' }}">
-                <b>{{ conti.totale }}</b><span>tutto</span>
+                <b>{{ conti.totale }}</b><span>totale</span>
             </a>
             <a class="mg-conto is-dentro{{ statoScelto == 'dentro' ? ' is-scelto' : '' }}"
                href="/noleggi/magazzino?stato=dentro{{ cerca ? '&q=' ~ cerca|url_encode : '' }}">
@@ -44,14 +44,14 @@
             </a>
             <a class="mg-conto is-fuori{{ statoScelto == 'fuori' ? ' is-scelto' : '' }}"
                href="/noleggi/magazzino?stato=fuori{{ cerca ? '&q=' ~ cerca|url_encode : '' }}">
-                <b>{{ conti.fuori }}</b><span>fuori</span>
+                <b>{{ conti.fuori }}</b><span>fuori sede</span>
             </a>
             {# Questo e' l'unico conto su cui c'e' qualcosa da fare: se
                resta acceso per settimane vuol dire che dei mezzi non li
                sta cercando nessuno. #}
             <a class="mg-conto is-boh{{ statoScelto == 'sconosciuto' ? ' is-scelto' : '' }}{{ conti.sconosciuto ? ' is-acceso' : '' }}"
                href="/noleggi/magazzino?stato=sconosciuto{{ cerca ? '&q=' ~ cerca|url_encode : '' }}">
-                <b>{{ conti.sconosciuto }}</b><span>non si sa</span>
+                <b>{{ conti.sconosciuto }}</b><span>da verificare</span>
             </a>
         </div>
 

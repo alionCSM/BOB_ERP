@@ -132,7 +132,7 @@
         const riga = b.closest('.mg-riga');
         const nome = riga ? (riga.querySelector('.mg-et') || {}).textContent : '';
 
-        apri(nome || 'Storia', '<p class="mg-niente">Un momento…</p>');
+        apri(nome || 'Storico', '<p class="mg-niente">Caricamento…</p>');
 
         fetch('/noleggi/magazzino/storia?tipo=' + encodeURIComponent(b.dataset.mgStoria)
               + '&id=' + encodeURIComponent(b.dataset.mgId),
@@ -141,13 +141,13 @@
             .then(function (d) {
                 const righe = (d && d.righe) || [];
                 if (!righe.length) {
-                    scriviFinestra('<p class="mg-niente">Nessun movimento.</p>');
+                    scriviFinestra('<p class="mg-niente">Nessun movimento registrato.</p>');
                     return;
                 }
                 scriviFinestra(righe.map(function (m) {
                     const quando = String(m.quando || '').slice(0, 16).replace('T', ' ');
                     return '<div class="mg-mov is-' + esc(m.verso) + '">'
-                         + '<span class="mg-mov-verso">' + (m.verso === 'uscita' ? 'Esce' : 'Rientra') + '</span>'
+                         + '<span class="mg-mov-verso">' + (m.verso === 'uscita' ? 'Uscita' : 'Rientro') + '</span>'
                          + '<span class="mg-mov-chi">' + esc(m.chi || '')
                          + (m.motivo && m.motivo !== 'noleggio' ? ' · ' + esc(m.motivo) : '')
                          + (m.note ? ' · ' + esc(m.note) : '') + '</span>'
@@ -156,7 +156,7 @@
                 }).join(''));
             })
             .catch(function () {
-                scriviFinestra('<p class="mg-niente">Non riesco a leggere la storia.</p>');
+                scriviFinestra('<p class="mg-niente">Impossibile caricare lo storico.</p>');
             });
     });
 

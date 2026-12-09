@@ -23,16 +23,17 @@
         <input type="hidden" name="_csrf" value="{{ csrfToken }}">
 
         <div class="mg-inv-testa">
-            <h2>Cosa c'e' in piazzale adesso</h2>
+            <h2>Inventario iniziale</h2>
             <p>
-                Si fa una volta sola. Spunta quello che vedi: il resto
-                risultera' fuori se ha un noleggio in corso, altrimenti
-                finira' fra quelli che non si sa dove siano.
+                Selezionare i mezzi presenti in magazzino. La registrazione
+                si effettua una sola volta: i mezzi non selezionati
+                risulteranno fuori sede se associati a un noleggio in corso,
+                altrimenti con posizione da verificare.
             </p>
             <div class="mg-inv-azioni">
-                <button type="button" class="mg-inv-tutti" id="mg-inv-tutti">Spunta tutto</button>
-                <span class="mg-inv-conto"><b id="mg-inv-n">0</b> spuntati</span>
-                <button class="mg-inv-vai">Salva l'inventario</button>
+                <button type="button" class="mg-inv-tutti" id="mg-inv-tutti">Seleziona tutto</button>
+                <span class="mg-inv-conto"><b id="mg-inv-n">0</b> selezionati</span>
+                <button class="mg-inv-vai">Registra inventario</button>
             </div>
         </div>
 
@@ -66,16 +67,21 @@
                     {% if r.stato == 'dentro' %}
                         <span class="mg-stato">In magazzino</span>
                     {% elseif r.stato == 'fuori' %}
-                        <span class="mg-stato">Fuori</span>
+                        <span class="mg-stato">Fuori sede</span>
                         {% if r.noleggio %}
                             <span class="mg-dove">
                                 {{ r.noleggio.cliente }}{% if r.noleggio.luogo %} · {{ r.noleggio.luogo }}{% endif %}
                             </span>
                         {% elseif r.movimento and r.movimento.motivo != 'noleggio' %}
-                            <span class="mg-dove">{{ r.movimento.motivo }}</span>
+                            {# il valore del campo e' una sigla: in pagina ci va la parola #}
+                            <span class="mg-dove">{{ {
+                                'officina':   'Officina',
+                                'inventario': 'Inventario',
+                                'altro':      'Altra destinazione',
+                            }[r.movimento.motivo] ?? r.movimento.motivo|capitalize }}</span>
                         {% endif %}
                     {% else %}
-                        <span class="mg-stato">Non si sa dov'e'</span>
+                        <span class="mg-stato">Posizione non registrata</span>
                     {% endif %}
 
                     {# "Presunto" e' scritto perche' e' una deduzione nostra,
@@ -83,8 +89,8 @@
                        sapere la differenza prima di andare a cercare il
                        mezzo dove non c'e'. #}
                     {% if r.presunto and r.stato != 'sconosciuto' %}
-                        <span class="mg-presunto" title="Nessuno l'ha segnato: lo diciamo dal noleggio">
-                            presunto
+                        <span class="mg-presunto" title="Dedotta dal noleggio in corso: nessuna registrazione di magazzino">
+                            da confermare
                         </span>
                     {% elseif r.movimento %}
                         <span class="mg-quando">
@@ -105,21 +111,21 @@
                         <input type="hidden" name="motivo"
                                value="{{ r.noleggio ? 'noleggio' : 'altro' }}">
                         <button class="mg-btn is-{{ verso }}">
-                            {{ verso == 'uscita' ? 'Esce' : 'Rientra' }}
+                            {{ verso == 'uscita' ? 'Uscita' : 'Rientro' }}
                         </button>
                     </form>
 
                     <button type="button" class="mg-storia"
                             data-mg-storia="{{ r.tipo_oggetto }}" data-mg-id="{{ r.id }}"
-                            aria-label="Storia di {{ r.etichetta }}">⋯</button>
+                            aria-label="Storico di {{ r.etichetta }}">⋯</button>
                 </div>
             </article>
         {% else %}
             <p class="mg-niente">
                 {% if cerca or statoScelto %}
-                    Niente che corrisponda.
+                    Nessun risultato.
                 {% else %}
-                    Non c'e' ancora nessun mezzo.
+                    Nessun mezzo registrato.
                 {% endif %}
             </p>
         {% endfor %}
