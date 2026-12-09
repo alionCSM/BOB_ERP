@@ -112,6 +112,27 @@ foreach ($elenco as $percorso) {
     }
 
     // ── 2. Output fuori dai blocchi, in un template che estende ─────────
+    // ── 2. Sintassi che Twig 3 non accetta piu' ─────────────────────────
+    //
+    // Il bilanciamento dei tag non basta: {% for x in y if z %} e'
+    // perfettamente bilanciato e fa esplodere la pagina in produzione.
+    // Era la sintassi di Twig 1, tolta nella 3 — si filtra la raccolta,
+    // {% for x in y|filter(x => z) %}.
+    //
+    // La condizione va cercata solo nella parte "in ...", se no un for su
+    // una cosa che si chiama "ifra" o una stringa che contiene " if "
+    // darebbe un falso allarme.
+    preg_match_all('/\{%-?\s*for\s+(.+?)-?%\}/s', $pulito, $f, PREG_OFFSET_CAPTURE);
+    foreach ($f[1] as $i => [$dentro, $_]) {
+        if (!preg_match('/\sif\s/', $dentro)) {
+            continue;
+        }
+        $riga = substr_count(substr($pulito, 0, $f[0][$i][1]), "\n") + 1;
+        echo "  $nome:$riga  'for ... if' non esiste in Twig 3: "
+           . "usare |filter(...)\n";
+        $problemi++;
+    }
+
     if (!preg_match('/\{%-?\s*extends\s/', $pulito)) {
         continue;
     }

@@ -117,7 +117,7 @@
                 <label><span>Camion</span>
                     <select name="camion_id">
                         <option value="">&mdash;</option>
-                        {% for c in camion if c.attivo %}
+                        {% for c in camion|filter(c => c.attivo) %}
                             <option value="{{ c.id }}">{{ c.targa }}{% if c.nome %} ({{ c.nome }}){% endif %}</option>
                         {% endfor %}
                     </select>
