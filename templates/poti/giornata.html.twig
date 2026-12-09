@@ -14,7 +14,7 @@
 #}
 
 {% block head %}
-<link rel="stylesheet" href="/assets/css/views/poti/giornata.css?v=7">
+<link rel="stylesheet" href="/assets/css/views/poti/giornata.css?v=8">
 {% endblock %}
 
 {% block content %}
@@ -83,6 +83,14 @@
                             <span class="gi-prossima-cliente">{{ p.cliente }}</span>
                             {% if p.luogo %}<span class="gi-prossima-luogo">{{ p.luogo }}</span>{% endif %}
                             <span class="gi-prossima-gg">{{ p.giorni }}gg</span>
+                            {# Il camion, o che non c'e'. E' il motivo per
+                               cui si guarda questo pannello: in anticipo
+                               un viaggio si programma, la mattina no. #}
+                            {% if p.camion %}
+                                <span class="gi-prossima-camion">{{ p.camion }}</span>
+                            {% else %}
+                                <span class="gi-prossima-camion is-manca">da programmare</span>
+                            {% endif %}
                         </div>
                     {% endfor %}
                 </div>
@@ -96,5 +104,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/assets/js/views/poti/giornata.js?v=7"></script>
+<script src="/assets/js/views/poti/giornata.js?v=8"></script>
 {% endblock %}

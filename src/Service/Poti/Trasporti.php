@@ -150,6 +150,59 @@ final class Trasporti
      *
      * @return array<int, array<string, mixed>>
      */
+    /**
+     * Il viaggio di ogni riga di noleggio, per la pagina della giornata.
+     *
+     * Chi guarda la giornata deve sapere SE il mezzo ha un camion e quale:
+     * "esce oggi" senza un trasporto dietro e' un lavoro che non parte, e
+     * lo si scopre il giorno prima, non la mattina.
+     *
+     * Una riga ha due viaggi, l'andata e il ritorno: la chiave li tiene
+     * distinti. Se per lo stesso verso ce ne fosse piu' d'uno (un viaggio
+     * rifatto, una riprogrammazione) vince il primo per data: e' quello
+     * che sta per succedere.
+     *
+     * @param int[] $rigaIds
+     * @return array<string, array<string, mixed>>  chiave "verso:rigaId"
+     */
+    public function perRighe(int $companyId, array $rigaIds): array
+    {
+        $rigaIds = array_values(array_unique(array_map('intval', $rigaIds)));
+        if (!$rigaIds) {
+            return [];
+        }
+        $segni = [];
+        $par   = [':cid' => $companyId];
+        foreach ($rigaIds as $i => $id) {
+            $segni[] = ":r$i";
+            $par[":r$i"] = $id;
+        }
+
+        $st = $this->conn->prepare("
+            SELECT tr.noleggio_riga_id, tr.verso,
+                   t.id, t.data, t.ora, t.tipo, t.vettore,
+                   c.targa AS camion_targa, c.nome AS camion_nome
+            FROM   pn_trasporti_righe tr
+            JOIN   pn_trasporti t ON t.id = tr.trasporto_id
+            LEFT JOIN pn_camion  c ON c.id = t.camion_id
+            WHERE  t.group_company_id = :cid
+              AND  t.eliminato_at IS NULL
+              AND  t.stato <> 'annullato'
+              AND  tr.noleggio_riga_id IN (" . implode(',', $segni) . ")
+            ORDER BY t.data ASC, t.ora IS NULL, t.ora ASC, t.id ASC
+        ");
+        $st->execute($par);
+
+        $out = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $chiave = $r['verso'] . ':' . (int)$r['noleggio_riga_id'];
+            // Il primo che arriva e' il piu' imminente: l'ordine della
+            // query e' la regola, e non si riscrive qui.
+            $out[$chiave] ??= $r;
+        }
+        return $out;
+    }
+
     public function daProgrammare(int $companyId, string $dal, string $al): array
     {
         $st = $this->conn->prepare("

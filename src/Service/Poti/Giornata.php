@@ -71,8 +71,13 @@ final class Giornata
      *        non lo usano — li' una prenotazione e' un mezzo solo, e ogni
      *        gruppo avrebbe una scheda sola.
      */
+    /**
+     * @param array<string, array<string,mixed>> $viaggi  I viaggi per riga di
+     *        noleggio, chiave "verso:rigaId", da Trasporti::perRighe().
+     *        Arrivano da fuori gia' pronti: una query sola per la giornata.
+     */
     public static function blocchi(array $giornata, string $tipo, array $foto = [],
-                                   bool $raggruppa = false): array
+                                   bool $raggruppa = false, array $viaggi = []): array
     {
         $definizione = [
             'ritardo'   => 'In ritardo',
@@ -86,7 +91,8 @@ final class Giornata
             $schede = [];
             foreach ($giornata[$chiave] ?? [] as $riga) {
                 $schede[] = self::scheda(
-                    $riga, $chiave, $tipo, $foto[(int)($riga['id'] ?? 0)] ?? []
+                    $riga, $chiave, $tipo, $foto[(int)($riga['id'] ?? 0)] ?? [],
+                    $viaggi[self::verso($chiave) . ':' . (int)($riga['id'] ?? 0)] ?? null
                 );
             }
             $out[$chiave] = [
@@ -96,6 +102,18 @@ final class Giornata
             ];
         }
         return $out;
+    }
+
+    /**
+     * Quale dei due viaggi riguarda un blocco.
+     *
+     * Chi esce oggi lo porta l'andata; chi rientra o e' in ritardo lo
+     * riporta il ritorno. "Fuori" non si muove, e il ritorno e' comunque
+     * quello che gli interessa: e' la data in cui lo si va a riprendere.
+     */
+    private static function verso(string $blocco): string
+    {
+        return $blocco === 'escono' ? 'consegna' : 'ritiro';
     }
 
     /**
@@ -131,6 +149,7 @@ final class Giornata
                     'schede'     => [],
                     'fatte'      => 0,
                     'azione'     => null,
+                    'trasporto'  => null,
                 ];
             }
             $gruppi[$id]['schede'][] = $s;
@@ -139,6 +158,27 @@ final class Giornata
         }
 
         foreach ($gruppi as &$g) {
+            // Il viaggio in testa al gruppo solo se e' lo stesso per tutte
+            // le macchine, che e' il caso normale: un camion per cantiere.
+            // Se sono due, in testa non ci va niente e lo dice ogni scheda,
+            // altrimenti il titolo direbbe una cosa falsa per meta' del
+            // gruppo.
+            $viaggi = array_map(
+                static fn(array $s): ?int => isset($s['trasporto']['id'])
+                    ? (int)$s['trasporto']['id'] : null,
+                $g['schede']
+            );
+            $unico = count(array_unique($viaggi, SORT_REGULAR)) === 1 && $viaggi[0] !== null;
+            if ($unico) {
+                $g['trasporto'] = $g['schede'][0]['trasporto'];
+                // Scritto una volta in testa: ripeterlo su otto schede
+                // identiche e' rumore che copre quello che cambia.
+                foreach ($g['schede'] as &$s) {
+                    $s['trasportoInTesta'] = true;
+                }
+                unset($s);
+            }
+
             $g['quante']  = count($g['schede']);
             $g['mancano'] = $g['quante'] - $g['fatte'];
             // "tutte" ha senso da due in su, e solo se ne resta da fare piu'
@@ -167,7 +207,8 @@ final class Giornata
      * @param array<string, array<int, array<string,mixed>>> $foto
      *        Le foto di QUESTA riga, gia' divise per momento.
      */
-    public static function scheda(array $r, string $blocco, string $tipo, array $foto = []): array
+    public static function scheda(array $r, string $blocco, string $tipo,
+                                  array $foto = [], ?array $viaggio = null): array
     {
         $autocarrata = $tipo === self::AUTOCARRATA;
 
@@ -255,6 +296,24 @@ final class Giornata
                 'rientro' => $foto['rientro'] ?? [],
             ],
             'note'        => $note,
+            // Il viaggio di questo mezzo, quando c'e'. Null vuol dire che
+            // nessuno l'ha ancora messo su un camion, ed e' un'informazione
+            // piu' importante di quasi tutte le altre su questa scheda.
+            'trasporto'   => $viaggio ? [
+                'id'     => (int)$viaggio['id'],
+                'data'   => (string)$viaggio['data'],
+                'ora'    => (string)($viaggio['ora'] ?? ''),
+                'chi'    => $viaggio['tipo'] === 'nostro'
+                                ? (string)($viaggio['camion_targa'] ?? '')
+                                : (string)($viaggio['vettore'] ?? ''),
+                'nostro' => $viaggio['tipo'] === 'nostro',
+            ] : null,
+            'trasportoInTesta' => false,
+            // Le autocarrate non hanno trasporti: sono guidabili, e il
+            // cliente se le viene a prendere. Senza questo la scheda
+            // scriverebbe "trasporto da programmare" su un viaggio che
+            // nessuno fara' mai.
+            'trasportoServe'   => !$autocarrata,
             'azione'      => $azione,
             'fatta'       => $fatta,
             'campi'       => $campi,
@@ -312,7 +371,7 @@ final class Giornata
      * @param array<string, array<int, array<string,mixed>>> $prossime
      * @return array<string, array<int, array{mezzo:string, cliente:string, luogo:string, giorni:int}>>
      */
-    public static function prossime(array $prossime, string $tipo): array
+    public static function prossime(array $prossime, string $tipo, array $viaggi = []): array
     {
         $autocarrata = $tipo === self::AUTOCARRATA;
 
@@ -328,6 +387,17 @@ final class Giornata
                     'cliente' => (string)($r['cliente'] ?? ''),
                     'luogo'   => (string)($r['luogo'] ?? ''),
                     'giorni'  => (int)($r['giorni'] ?? 0),
+                    // Il camion dell'andata: e' il pannello che si guarda
+                    // per preparare i mezzi in anticipo, ed e' qui che si
+                    // vede in tempo che un viaggio manca.
+                    'camion'  => (static function () use ($viaggi, $r): string {
+                        $v = $viaggi['consegna:' . (int)($r['id'] ?? 0)] ?? null;
+                        if (!$v) {
+                            return '';
+                        }
+                        return (string)($v['tipo'] === 'nostro'
+                            ? ($v['camion_targa'] ?? '') : ($v['vettore'] ?? ''));
+                    })(),
                 ];
             }
         }

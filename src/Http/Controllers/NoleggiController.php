@@ -652,7 +652,22 @@ final class NoleggiController
         // allo stesso cantiere e il magazzino carica un camion per
         // cliente. Le autocarrate no: li' una prenotazione e' un mezzo
         // solo, e ogni gruppo avrebbe una scheda sola.
-        $blocchi = Giornata::blocchi($righe, Giornata::MACCHINA, $foto, true);
+
+        // Il viaggio di ogni mezzo: chi legge la giornata deve vedere SE
+        // c'e' un camion e quale. "Esce oggi" senza trasporto e' un lavoro
+        // che non parte, e lo si deve scoprire il giorno prima.
+        $prossime = $repo->prossimeConsegne($cid, $data, 14);
+        $idProssime = [];
+        foreach ($prossime as $perGiorno) {
+            foreach ($perGiorno as $r) {
+                $idProssime[] = (int)$r['id'];
+            }
+        }
+        $viaggi = (new \App\Service\Poti\Trasporti($this->conn))->perRighe(
+            $cid, array_merge(Giornata::idRighe($righe), $idProssime)
+        );
+
+        $blocchi = Giornata::blocchi($righe, Giornata::MACCHINA, $foto, true, $viaggi);
 
         $collegamenti = $this->collegamentiGiornata($request, '/noleggi/giornata');
 
@@ -669,9 +684,7 @@ final class NoleggiController
             'oggi'         => date('Y-m-d'),
             'blocchi'      => $blocchi,
             'riepilogo'    => Giornata::riepilogo($blocchi),
-            'prossime'     => Giornata::prossime(
-                $repo->prossimeConsegne($cid, $data, 14), Giornata::MACCHINA
-            ),
+            'prossime'     => Giornata::prossime($prossime, Giornata::MACCHINA, $viaggi),
             'salvato'      => isset($_GET['salvato']),
         ];
 

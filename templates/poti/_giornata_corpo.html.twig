@@ -58,6 +58,24 @@
                                 <span class="gi-gruppo-n">{{ gr.fatte }}/{{ gr.quante }}</span>
                             </header>
 
+                            {# Con che camion parte tutto il gruppo. Scritto
+                               qui e non su ogni scheda quando il viaggio e'
+                               lo stesso per tutte: e' il caso normale, un
+                               camion per cantiere. Se manca lo si dice, ed
+                               e' l'informazione piu' utile della pagina il
+                               giorno prima. #}
+                            {% if gr.trasporto %}
+                                <div class="gi-trasp">
+                                    <span class="gi-trasp-chi">{{ gr.trasporto.chi ?: (gr.trasporto.nostro ? 'camion da assegnare' : 'vettore esterno') }}</span>
+                                    <span class="gi-trasp-quando">
+                                        {{ gr.trasporto.data|date('d/m') }}
+                                        {%- if gr.trasporto.ora %} &middot; {{ gr.trasporto.ora|date('H:i') }}{% endif %}
+                                    </span>
+                                </div>
+                            {% elseif gr.azione %}
+                                <div class="gi-trasp is-manca">trasporto da programmare</div>
+                            {% endif %}
+
                             {% for s in gr.schede %}{{ g.scheda(s, data, azione, csrfToken, azioneFoto) }}{% endfor %}
 
                             {# Il bottone c'e' solo se resta davvero piu' di

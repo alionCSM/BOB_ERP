@@ -51,6 +51,23 @@
             {% if s.rientrato %}<span class="gi-ora">↓ {{ s.rientratoAt|date('H:i') }}</span>{% endif %}
         </div>
 
+        {# Il camion di QUESTO mezzo. Non si ripete se il gruppo lo
+           ha gia' scritto in testa per tutte: otto volte la stessa
+           targa e' rumore che copre quello che cambia. #}
+        {% if s.trasportoServe and not s.trasportoInTesta %}
+            {% if s.trasporto %}
+                <div class="gi-trasp">
+                    <span class="gi-trasp-chi">{{ s.trasporto.chi ?: (s.trasporto.nostro ? 'camion da assegnare' : 'vettore esterno') }}</span>
+                    <span class="gi-trasp-quando">
+                        {{ s.trasporto.data|date('d/m') }}
+                        {%- if s.trasporto.ora %} &middot; {{ s.trasporto.ora|date('H:i') }}{% endif %}
+                    </span>
+                </div>
+            {% elseif s.azione %}
+                <div class="gi-trasp is-manca">trasporto da programmare</div>
+            {% endif %}
+        {% endif %}
+
         {% if s.note %}<div class="gi-note">{{ s.note }}</div>{% endif %}
 
         {# Carburante: si scrive com'e' scritto sullo strumento — tacche,

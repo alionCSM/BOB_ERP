@@ -403,6 +403,45 @@
 }
 .gi-ora { background: #e0f2fe; color: #075985; }
 
+/* ── Il trasporto ────────────────────────────────────────────────────────
+   Una riga sola, con dentro le due cose che servono: chi lo porta e
+   quando. Quando manca lo si dice in ambra, che e' il colore di quello
+   che si deve ancora fare: un posto vuoto si leggerebbe come "non
+   serve". */
+.gi-trasp {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+    padding: 4px 7px;
+    border-radius: 5px;
+    background: #eff6ff;
+    font-size: 11.5px;
+    line-height: 1.3;
+}
+
+.gi-trasp-chi {
+    font-weight: 800;
+    letter-spacing: .02em;
+    color: #075985;
+}
+
+.gi-trasp-quando {
+    color: #475569;
+    font-variant-numeric: tabular-nums;
+}
+
+.gi-trasp.is-manca {
+    background: #fffbeb;
+    color: var(--gi-ambra);
+    font-weight: 700;
+}
+
+/* In testa al gruppo e' lo stesso avviso, ma riguarda tutte le macchine
+   che stanno sotto: sta attaccato al titolo, non alla prima scheda. */
+.gi-gruppo > .gi-trasp { margin: 0 0 7px; }
+
 .gi-note {
     margin-top: 7px;
     padding: 6px 8px;
@@ -582,6 +621,17 @@
                        overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gi-prossima-luogo { color: var(--gi-grigio); font-size: 11.5px; }
 .gi-prossima-gg { color: var(--gi-tenue); font-size: 11.5px; font-weight: 700; }
+
+.gi-prossima-camion {
+    font-size: 11px;
+    font-weight: 700;
+    color: #075985;
+    background: #eff6ff;
+    border-radius: 5px;
+    padding: 1px 6px;
+    white-space: nowrap;
+}
+.gi-prossima-camion.is-manca { color: var(--gi-ambra); background: #fffbeb; }
 
 /* ── Schermi medi: due colonne per riga ─────────────────────────────────── */
 @media (max-width: 1100px) {
