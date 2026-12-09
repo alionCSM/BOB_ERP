@@ -1,38 +1,41 @@
 {% extends 'layout/base.html.twig' %}
 
 {#
-  Il magazzino: dov'e' ogni cosa.
+  Il magazzino: dov'e' ogni mezzo.
 
-  Pagina distinta dalla giornata, e non la stessa con un filtro. La
-  giornata risponde a "cosa si muove oggi" e ragiona per noleggio; qui la
-  domanda e' "dov'e' questa cosa", e si ragiona per oggetto. Due domande
-  diverse nella stessa schermata vogliono dire che chi arriva deve prima
-  capire quale sta guardando.
+  Pagina distinta dalla giornata e non la stessa con un filtro: la
+  giornata risponde a "cosa si muove oggi" e ragiona per noleggio, qui la
+  domanda e' "dov'e' questo mezzo" e si ragiona per oggetto.
+
+  Usa gli stili del modulo (ac-) come le altre pagine d'ufficio: hero,
+  filtri, riquadro, tabella, pillole di stato. Il foglio magazzino.css
+  aggiunge solo quello che qui c'e' di nuovo e altrove no.
 
   Attese dal controller:
     elenco, conti, cerca, statoScelto, inventario, collegamenti.
 #}
 
 {% block head %}
-<link rel="stylesheet" href="/assets/css/views/poti/magazzino.css?v=1">
+<link rel="stylesheet" href="/assets/css/views/poti/autocarrate.css?v=15">
+<link rel="stylesheet" href="/assets/css/views/poti/magazzino.css?v=2">
 {% endblock %}
 
 {% block content %}
-<div class="mg-page">
+<div class="ac-page mg-page">
 
-    <div class="mg-testata">
-        <div class="mg-testata-alto">
-            <h1>Magazzino</h1>
-            {% if collegamenti %}
-                <nav class="mg-link">
-                    {% for c in collegamenti %}<a href="{{ c.href }}">{{ c.label }}</a>{% endfor %}
-                </nav>
-            {% endif %}
+    <div class="ac-hero">
+        <div>
+            <h1 class="ac-title">Magazzino</h1>
+            <p class="ac-sub">Dove si trova ogni mezzo: in magazzino, fuori sede o da verificare.</p>
         </div>
+        <div class="ac-hero-links">
+            {% for c in collegamenti %}<a href="{{ c.href }}" class="ac-btn">{{ c.label }}</a>{% endfor %}
+        </div>
+    </div>
 
-        {# I conti filtrano: sono anche i tre bottoni per vedere un gruppo
-           solo. Un numero che si puo' toccare risparmia una fila di
-           filtri sotto, che direbbero le stesse tre parole. #}
+    {% if not inventario %}
+        {# I conti sono anche i filtri: un numero che si tocca risparmia una
+           fila di bottoni che direbbero le stesse tre parole. #}
         <div class="mg-conti">
             <a class="mg-conto{{ statoScelto == '' ? ' is-scelto' : '' }}"
                href="/noleggi/magazzino{{ cerca ? '?q=' ~ cerca|url_encode : '' }}">
@@ -46,31 +49,57 @@
                href="/noleggi/magazzino?stato=fuori{{ cerca ? '&q=' ~ cerca|url_encode : '' }}">
                 <b>{{ conti.fuori }}</b><span>fuori sede</span>
             </a>
-            {# Questo e' l'unico conto su cui c'e' qualcosa da fare: se
-               resta acceso per settimane vuol dire che dei mezzi non li
-               sta cercando nessuno. #}
+            {# Acceso solo quando c'e' davvero qualcosa che non si trova: un
+               riquadro rosso fisso sullo zero diventa invisibile in tre giorni. #}
             <a class="mg-conto is-boh{{ statoScelto == 'sconosciuto' ? ' is-scelto' : '' }}{{ conti.sconosciuto ? ' is-acceso' : '' }}"
                href="/noleggi/magazzino?stato=sconosciuto{{ cerca ? '&q=' ~ cerca|url_encode : '' }}">
                 <b>{{ conti.sconosciuto }}</b><span>da verificare</span>
             </a>
         </div>
 
-        <form method="GET" action="/noleggi/magazzino" class="mg-cerca">
-            {% if statoScelto %}<input type="hidden" name="stato" value="{{ statoScelto }}">{% endif %}
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-            <input type="search" name="q" id="mg-cerca" value="{{ cerca }}"
-                   placeholder="Numero, matricola, tipo…" autocomplete="off"
-                   aria-label="Cerca in magazzino">
+        <form method="GET" class="ac-filtri">
+            <label class="ac-f ac-f-cerca">
+                <span>Cerca</span>
+                <input type="search" name="q" value="{{ cerca }}"
+                       placeholder="numero, matricola, tipo…">
+            </label>
+            <label class="ac-f">
+                <span>Posizione</span>
+                <select name="stato">
+                    <option value="">tutte</option>
+                    <option value="dentro"      {{ statoScelto == 'dentro' ? 'selected' : '' }}>in magazzino</option>
+                    <option value="fuori"       {{ statoScelto == 'fuori' ? 'selected' : '' }}>fuori sede</option>
+                    <option value="sconosciuto" {{ statoScelto == 'sconosciuto' ? 'selected' : '' }}>da verificare</option>
+                </select>
+            </label>
+            <button class="ac-btn ac-btn-primary">Cerca</button>
+            {% if cerca or statoScelto %}
+                <a href="/noleggi/magazzino" class="ac-link">azzera</a>
+            {% endif %}
         </form>
-    </div>
+    {% endif %}
 
     <div id="mg-corpo">
         {% include 'poti/_magazzino_corpo.html.twig' %}
+    </div>
+
+    {# La finestra dello storico sta nel documento e non la costruisce il
+       JavaScript: cosi' e' quella del modulo, con gli stessi stili delle
+       altre, e non una seconda scritta a mano che divergera'. #}
+    <div class="ac-modal" id="mg-modal" hidden>
+        <div class="ac-modal-box" role="dialog" aria-modal="true" aria-labelledby="mg-modal-tit">
+            <div class="ac-modal-head">
+                <span id="mg-modal-tit">Storico</span>
+                <button type="button" class="ac-modal-close" id="mg-modal-chiudi"
+                        aria-label="Chiudi">&times;</button>
+            </div>
+            <div class="mg-storico" id="mg-modal-corpo"></div>
+        </div>
     </div>
 
 </div>
 {% endblock %}
 
 {% block scripts %}
-<script src="/assets/js/views/poti/magazzino.js?v=1"></script>
+<script src="/assets/js/views/poti/magazzino.js?v=2"></script>
 {% endblock %}
